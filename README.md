@@ -88,6 +88,7 @@ Faceit-style ranking with 10 levels (detail in `.specs/project/LEVELS.md`):
 |-----|---------|
 | [STRUCTURE.md](STRUCTURE.md) | Repository layout (source of truth for folders) |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+| [deploy/game-night/](deploy/game-night/README.md) | Game night: private CS2 server with MatchZy via Docker on an OCI VM (pt-BR) |
 | [AGENTS.md](AGENTS.md) | Agent / automation contract for this repo |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [docs/adr/](docs/adr/) | Architecture Decision Records |

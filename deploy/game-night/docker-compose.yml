@@ -1,0 +1,77 @@
+# FragHub game-night: servidor privado de CS2 com MatchZy, para a noite de jogo.
+# Uso: ./gerar-env.sh && docker compose up -d   (detalhes no README.md desta pasta)
+# Skins (opcional, risco de ban do GSLT): COMPOSE_PROFILES=skins no .env.
+#
+# Sobre tickrate: o CS2 usa subtick a 64 tick fixos. Não existe variável de tickrate.
+
+name: fraghub-game-night
+
+services:
+  cs2:
+    # Versão fixa da imagem (= release v5.0.1 de github.com/joedwards32/CS2). O jogo em si é
+    # baixado e atualizado pelo SteamCMD a cada start, dentro do volume cs2.
+    image: joedwards32/cs2:5.0.1
+    container_name: fraghub-cs2
+    restart: unless-stopped
+    environment:
+      SRCDS_TOKEN: ${FRAGHUB_GSLT:?defina FRAGHUB_GSLT no .env (token GSLT, app 730)}
+      CS2_SERVERNAME: ${CS2_SERVERNAME:-FragHub}
+      CS2_PW: ${CS2_PW:?rode ./gerar-env.sh}
+      CS2_RCONPW: ${CS2_RCONPW:?rode ./gerar-env.sh}
+      CS2_MAXPLAYERS: ${CS2_MAXPLAYERS:-12}  # 10 jogadores + bot do CSTV + 1 folga
+      CS2_GAMEALIAS: competitive
+      CS2_STARTMAP: ${CS2_STARTMAP:-de_mirage}
+      CS2_MAPGROUP: mg_active
+      CS2_LAN: "0"
+      CS2_CHEATS: "0"
+      CS2_SERVER_HIBERNATE: "0"
+      # CSTV ligado só para o MatchZy gravar as demos. A porta 27020 não é publicada.
+      TV_ENABLE: "1"
+      TV_AUTORECORD: "0"  # quem grava é o MatchZy, por partida
+      TV_DELAY: "0"
+      TV_PW: ${TV_PW:?rode ./gerar-env.sh}
+      TV_RELAY_PW: ${TV_PW:?rode ./gerar-env.sh}
+      CS2_LOG: "on"
+      # Lidas pelo pre.sh
+      FRAGHUB_PROFILES: ${COMPOSE_PROFILES:-}
+      FRAGHUB_ADMINS: ${FRAGHUB_ADMINS:-}
+      FRAGHUB_SKINS_DB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:-}
+    volumes:
+      - cs2:/home/steam/cs2-dedicated
+      - ${FRAGHUB_DEMOS_DIR:-./demos}:/home/steam/cs2-dedicated/game/csgo/demos
+      - ./pre.sh:/home/steam/cs2-dedicated/pre.sh:ro
+      - ./versions.lock:/fraghub/versions.lock:ro
+      - ./cfg:/fraghub/cfg:ro
+    ports:
+      - "27015:27015/udp"  # jogo: única porta aberta para a internet
+      - "127.0.0.1:27015:27015/tcp"  # RCON: só local (use túnel SSH)
+    stdin_open: true  # console: docker attach --sig-proxy=false fraghub-cs2 (sair: Ctrl+P Ctrl+Q)
+    tty: true
+    depends_on:
+      mariadb:
+        condition: service_healthy
+        required: false  # só existe no perfil skins
+
+  mariadb:
+    profiles: [skins]
+    # Sem ports: o banco só é acessível pela rede interna do compose.
+    image: mariadb:11.4
+    container_name: fraghub-skins-db
+    restart: unless-stopped
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      # O usuário fraghub_skins só tem acesso ao banco fraghub_skins.
+      MARIADB_DATABASE: fraghub_skins
+      MARIADB_USER: fraghub_skins
+      MARIADB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:-}
+    volumes:
+      - skins-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  cs2:  # jogo completo (~60 GB)
+  skins-db:

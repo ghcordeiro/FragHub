@@ -1,0 +1,42 @@
+#cloud-config
+# FragHub game-night: prepara uma VM Ubuntu 24.04 x86 para o servidor de CS2.
+# Usado pelo oci-create.sh (--user-data-file). Não contém segredo: o GSLT entra depois,
+# por SSH, com o gerar-env.sh (ver README.md).
+# Faz: Docker, UFW (22/tcp e 27015/udp), swap de 4 GB, clona o repo, gera o .env sem GSLT
+# e baixa a imagem. O jogo (~60 GB) só é baixado no primeiro "docker compose up".
+
+package_update: true
+package_upgrade: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - ufw
+
+swap:
+  filename: /swapfile
+  size: 4294967296  # 4 GB
+  maxsize: 4294967296
+
+runcmd:
+  # As imagens Ubuntu da Oracle trazem regras iptables que rejeitam tudo menos SSH.
+  # Tiramos o iptables-persistent e deixamos o UFW mandar.
+  - apt-get purge -y iptables-persistent netfilter-persistent || true
+  - iptables -D INPUT -j REJECT --reject-with icmp-host-prohibited || true
+  - iptables -D FORWARD -j REJECT --reject-with icmp-host-prohibited || true
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 22/tcp
+  - ufw allow 27015/udp
+  # CSTV para espectadores (desligado): ufw allow 27020/udp e publicar a porta no compose.
+  - ufw --force enable
+  - systemctl enable docker
+  - systemctl restart docker
+  - usermod -aG docker ubuntu
+  - git clone --depth 1 --branch main https://github.com/ghcordeiro/FragHub.git /opt/FragHub
+  - chown -R ubuntu:ubuntu /opt/FragHub
+  - cd /opt/FragHub/deploy/game-night && ./gerar-env.sh </dev/null
+  - chown ubuntu:ubuntu /opt/FragHub/deploy/game-night/.env
+  - docker pull joedwards32/cs2:5.0.1
+
+final_message: "FragHub game-night pronto em $UPTIME s. Falta o GSLT: ver deploy/game-night/README.md"
