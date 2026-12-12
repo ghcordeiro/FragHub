@@ -38,7 +38,7 @@ cd FragHub
 bash scripts/installer/install.sh
 ```
 
-> **Requirements:** Ubuntu 22.04 or 24.04 LTS, `sudo`, network access. Game stack and resource sizing: see `.specs/project/ROADMAP.md` and installer pre-checks.
+> **Requirements:** Ubuntu 22.04 or 24.04 LTS, `sudo`, network access. Game stack and resource sizing: see `docs/dev/specs/project/ROADMAP.md` and installer pre-checks.
 
 The wizard asks whether to install the CS2 game server. If yes, it asks for the GSLT (`FRAGHUB_GSLT`,
 masked in logs, stored only in `~/.fraghub/installer/effective.env` and the LinuxGSM config), the join
@@ -76,7 +76,7 @@ Non-interactive: see `config.example.env` and `bash scripts/installer/install.sh
 
 ## Level system
 
-Faceit-style ranking with 10 levels (detail in `.specs/project/LEVELS.md`):
+Faceit-style ranking with 10 levels (detail in `docs/dev/specs/project/LEVELS.md`):
 
 | Level | ELO Range | Level | ELO Range |
 |-------|-----------|-------|-----------|
@@ -98,14 +98,14 @@ Faceit-style ranking with 10 levels (detail in `.specs/project/LEVELS.md`):
 
 | Doc | Purpose |
 |-----|---------|
-| [STRUCTURE.md](STRUCTURE.md) | Repository layout (source of truth for folders) |
+| [docs/STRUCTURE.md](docs/STRUCTURE.md) | Repository layout (source of truth for folders) |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
 | [deploy/game-night/](deploy/game-night/README.md) | Game night: private CS2 server with MatchZy via Docker on an OCI VM (pt-BR) |
 | [AGENTS.md](AGENTS.md) | Agent / automation contract for this repo |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [docs/adr/](docs/adr/) | Architecture Decision Records |
 | [docs/architecture/](docs/architecture/) | C4-style context/container notes |
-| [.specs/project/ROADMAP.md](.specs/project/ROADMAP.md) | Milestones and feature order |
+| [docs/dev/specs/project/ROADMAP.md](docs/dev/specs/project/ROADMAP.md) | Milestones and feature order |
 
 ## Roadmap (high level)
 

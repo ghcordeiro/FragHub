@@ -1,96 +1,50 @@
-# FragHub Agent Contract
+# AGENTS.md
 
-This file is the source of truth for autonomous agents working on FragHub.
+Guide for coding agents (Codex, Cursor, Claude Code, Copilot and others) and for humans who
+work like one. Paths are relative to the repo root.
 
-## Project Scope (Hard Constraint)
+## Layout
 
-- Work ONLY inside: `/Users/guilhermecordeiro/www/pessoal/FragHub`
-- Never act on other repositories or system paths.
-- If context is missing, stop and report blocker instead of improvising.
+| Path | What it is |
+|---|---|
+| `scripts/installer/` | Bash installer for Ubuntu 22.04/24.04. Entry point: `install.sh` |
+| `services/fraghub-api/` | HTTP API (Express, TypeScript, Knex, MariaDB). Template copied by `api-setup.sh` |
+| `services/fraghub-sysadmin/` | Server management panel (Express + React), loopback-only, token required |
+| `fraghub-web/` | Web portal (React, Vite, TypeScript) |
+| `plugins/cs2/`, `plugins/csgo/` | Game plugins (CounterStrikeSharp C#, SourceMod) |
+| `deploy/game-night/` | Private CS2 server with MatchZy via Docker (no installer) |
+| `tests/installer/` | BATS tests and test plans for the installer |
+| `docs/` | ADRs, C4 notes, repo structure, deployment guide |
+| `docs/dev/specs/`, `docs/dev/planning/` | Historical SDD artifacts (specs, plans, validation logs) |
 
-## Required Project Context
+## Checks (same as CI)
 
-Load and follow these docs in this order:
+```bash
+# API
+cd services/fraghub-api && npm ci && npm run build && npm test -- --coverage && npx prettier --check .
+# Web portal
+cd fraghub-web && npm ci && npx tsc --noEmit && npm run build
+# SysAdmin
+cd services/fraghub-sysadmin && npm ci && npm test && npm run build
+# Installer
+shellcheck --severity=error --shell=bash scripts/installer/*.sh scripts/upgrade.sh
+bats tests/installer/
+```
 
-1. `.specs/project/CONSTITUTION.md` (immutable rules)
-2. `.specs/project/ROADMAP.md` (milestones and feature sequence)
-3. `.specs/project/STATE.md` (decisions, history, current status)
-4. `.specs/planning/PLANNING.md` (cross-feature dependencies and scope)
+Run the checks for every package you touch before opening a PR.
 
-## Mandatory Delivery Format (SDD)
+## Rules
 
-All non-trivial work must follow Spec-Driven Development phases:
-
-1. Specify
-2. Plan
-3. Tasks
-4. Implement
-5. Validate
-
-Rules:
-
-- Do not jump directly to implementation.
-- Do not implement without approved tasks for Large/Complex work.
-- Keep artifacts under `.specs/features/<feature-slug>/`.
-- Respect gates: phase advances only after explicit approval.
-
-## Artifact Locations
-
-For each feature `<slug>`, use:
-
-- `.specs/features/<slug>/spec.md`
-- `.specs/features/<slug>/plan.md` (when required by scope)
-- `.specs/features/<slug>/tasks.md` (TDAD-style where applicable)
-- `.specs/features/<slug>/validation.md` (evidence and AC status)
-
-Architecture outputs:
-
-- ADRs in `docs/adr/`
-- C4 diagrams in `docs/architecture/`
-
-## Linear Is Mandatory
-
-Linear must be used as operational tracker for every feature flow:
-
-- Pre-Specify: fetch and use parent issue context.
-- Post-Tasks: sync spec/plan/tasks summary back to parent issue.
-- Create/update sub-issues from approved tasks.
-- If Linear is unavailable, stop and mark the work as blocked.
-
-## code-review-graph Is Mandatory First
-
-Use code-review-graph MCP tools BEFORE fallback file scanning:
-
-- `semantic_search_nodes_tool`
-- `query_graph_tool`
-- `get_impact_radius_tool`
-- `detect_changes_tool`
-- `get_review_context_tool`
-- `get_affected_flows_tool`
-
-Fallback to file scans only when graph coverage is insufficient.
-
-## Execution Guardrails
-
-- Honor roadmap order and dependency gates from `.specs/project/ROADMAP.md` and `.specs/planning/PLANNING.md`.
-- Prefer smallest safe increment that preserves project architecture.
-- Keep logs/action notes concise and actionable.
-- If requirements conflict, `CONSTITUTION.md` wins.
-
-## Autonomous Execution Policy
-
-Use this policy to keep work progressing without manual babysitting:
-
-- Treat assigned issues as end-to-end responsibilities, not only delegation triggers.
-- If delegating to a child issue, keep the parent issue in `in_progress` until:
-  - child outcomes are reviewed,
-  - parent summary is updated,
-  - next action is assigned.
-- Never mark a parent issue as `done` immediately after creating child tasks.
-- On each heartbeat, always do one concrete advancement:
-  - produce artifact update,
-  - create or refine executable subtasks,
-  - implement approved task slice,
-  - or explicitly mark blocker with owner and unblock condition.
-- If blocked, set status `blocked` with actionable unblock instructions; retry only after new context appears.
-- Keep continuity across heartbeats using the latest issue comments and artifact diffs.
+- Never commit secrets. Real values live in `~/.fraghub/installer/effective.env` (0600) or in
+  `clients/*.env` (gitignored). `config.example.env` holds placeholders only.
+- Never print the GSLT, RCON password or webhook secret in logs.
+- Installer steps must stay idempotent: a re-run of `install.sh` must not break a working install.
+- Database changes go in a new numbered migration in `scripts/installer/sql/database/`. Never edit
+  a migration that already shipped.
+- Plugin versions are pinned with sha256 in `deploy/game-night/versions.lock`. Bump them there.
+- Skins (WeaponPaints) stay opt-in (`FRAGHUB_ENABLE_SKINS=0` by default): they break Valve's
+  server guidelines and can get a GSLT banned.
+- No absolute paths from your own machine in committed files.
+- Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` ...). One PR per coherent change.
+- Non-trivial features: write a short spec first (see `docs/dev/specs/features/` for examples)
+  and record architecture decisions as ADRs in `docs/adr/`.
