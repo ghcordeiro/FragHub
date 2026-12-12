@@ -1,0 +1,164 @@
+# Noite de jogo (CS2 com Docker)
+
+Servidor privado de CS2 para 5v5 entre amigos, com senha, fora da lista pública, com MatchZy
+(knife, `.ready`, pause e demo gravada sozinha). Roda numa VM x86 da Oracle Cloud em São Paulo,
+ligada só no domingo. Não depende do instalador do FragHub.
+
+| Arquivo | Para quê |
+|---|---|
+| `docker-compose.yml` | Servidor (`joedwards32/cs2:5.0.1`) e, no perfil `skins`, o MariaDB |
+| `pre.sh` | Roda no container antes do CS2: instala os plugins do `versions.lock`, liga o Metamod e grava as configs |
+| `versions.lock` | Metamod, CounterStrikeSharp, MatchZy (e WeaponPaints) com versão, URL e sha256 |
+| `cfg/MatchZy/config_override.cfg` | Ajustes do MatchZy (knife, ready, demos) |
+| `gerar-env.sh` | Cria o `.env`: gera as senhas e pede o GSLT |
+| `cloud-init.yaml` | Prepara a VM Ubuntu 24.04: Docker, UFW, swap, repo |
+| `oci-create.sh` | Cria a VM uma vez (cobra dinheiro) |
+| `oci-up.sh` / `oci-down.sh` | Liga e desliga a VM e mostra o IP |
+
+Versões fixadas em 12/12/2026: Metamod 2.0.0.1494, CounterStrikeSharp 1.0.381 (with-runtime),
+MatchZy 0.9.3. Skins: WeaponPaints build-484, AnyBaseLib 0.9.4, PlayerSettings 0.9.4, MenuManager 1.4.1.
+
+## 1. Criar o GSLT (uma vez)
+
+1. Entre em <https://steamcommunity.com/dev/managegameservers> com a **conta Steam descartável**.
+   A conta precisa ter telefone verificado e não pode ser limitada.
+2. App ID **730**, memo `fraghub`. Copie o token.
+3. O token não vai para o git. Ele só entra no `.env` da VM, pelo `gerar-env.sh`.
+
+## 2. Configurar o oci CLI (uma vez)
+
+1. A conta Oracle precisa estar em **Pay As You Go**. Na conta só Free Tier, o shape E4 não sobe.
+2. `oci setup config` (gera a chave da API e o `~/.oci/config`). Suba a chave pública em
+   *Perfil > API keys* no console.
+3. Teste: `oci iam region list --output table`.
+4. Use São Paulo: `export OCI_CLI_REGION=sa-saopaulo-1` (ou `region=sa-saopaulo-1` no perfil).
+
+## 3. Criar a VM (uma vez)
+
+```bash
+cd deploy/game-night
+export OCI_CLI_REGION=sa-saopaulo-1
+export FRAGHUB_OCI_COMPARTMENT_ID=ocid1.tenancy.oc1..xxxx   # ou o OCID de um compartment
+./oci-create.sh
+```
+
+O script pede confirmação e cria: VCN, internet gateway, Security List (SSH só do seu IP atual,
+UDP 27015 aberto para todos), subnet pública e a instância `VM.Standard.E4.Flex` com 2 OCPU,
+8 GB de RAM, Ubuntu 24.04 e boot volume de 100 GB. O OCID fica em `oci.env` (fora do git).
+Para mudar: `FRAGHUB_OCPUS=4`, `FRAGHUB_MEMORY_GB=16`, `FRAGHUB_SSH_PUBKEY=~/.ssh/outra.pub`.
+
+O `cloud-init.yaml` leva uns 5 minutos: instala Docker e UFW, cria swap de 4 GB, clona o repo em
+`/opt/FragHub`, gera o `.env` com as senhas e baixa a imagem.
+
+> Enquanto este diretório não estiver no `main`, troque `--branch main` por `--branch feat/game-night`
+> no `cloud-init.yaml` antes de criar a VM.
+
+### Primeira subida
+
+Faça antes do primeiro domingo: o jogo tem ~60 GB e o download leva de 15 a 30 minutos.
+
+```bash
+ssh -t ubuntu@IP /opt/FragHub/deploy/game-night/gerar-env.sh   # cola o GSLT (não aparece na tela)
+ssh ubuntu@IP 'cd /opt/FragHub/deploy/game-night && docker compose up -d && docker logs -f fraghub-cs2'
+```
+
+Está pronto quando o log mostra `[fraghub] matchzy 0.9.3 ok` e depois o mapa carregando.
+Com `restart: unless-stopped`, o container volta sozinho a cada boot da VM.
+
+A senha dos jogadores aparece no fim do `gerar-env.sh`. Para ver de novo:
+`ssh ubuntu@IP grep CS2_PW /opt/FragHub/deploy/game-night/.env`.
+
+Admins do MatchZy (para `.map`, `.start`, `.forceready`): ponha os SteamID64 em `FRAGHUB_ADMINS`
+no `.env`, separados por vírgula, e rode `docker compose up -d`.
+
+## 4. Domingo
+
+```bash
+./oci-up.sh      # liga a VM e mostra o IP
+```
+
+Espere 2 a 5 minutos (o container atualiza o jogo se a Valve soltou update). Mande para a galera:
+
+```
+connect IP:27015; password SENHA
+```
+
+No console do CS2 (tecla `'`). O servidor não aparece na lista da comunidade.
+
+Na partida (chat):
+
+- `.ready` / `.unready`: todos os conectados dão `.ready` e começa o knife round.
+- Depois do knife, o time que ganhou escolhe `.stay` ou `.switch`.
+- `.pause` (tática), `.tech` (técnica), `.unpause` (os dois times).
+- Admin: `.map de_inferno`, `.restart`, `.forceready`.
+
+Console do servidor sem RCON exposto: `ssh -t ubuntu@IP docker attach --sig-proxy=false fraghub-cs2`
+(sair com `Ctrl+P` `Ctrl+Q`). RCON só local: `ssh -L 27015:127.0.0.1:27015 ubuntu@IP` e um cliente
+RCON apontando para `127.0.0.1:27015`.
+
+## 5. Baixar as demos
+
+O MatchZy grava uma demo por mapa em `/opt/FragHub/deploy/game-night/demos` na VM (volume
+persistente, sobrevive a restart e a update). Elas são o insumo do cs-mira (análise de mira).
+
+```bash
+rsync -av ubuntu@IP:/opt/FragHub/deploy/game-night/demos/ ./demos/
+```
+
+## 6. Desligar
+
+```bash
+./oci-down.sh
+```
+
+Desligue sempre. Com a VM parada, a Oracle não cobra CPU nem memória. O disco continua cobrando.
+
+## Custo estimado
+
+Estimativa com a tabela pública da Oracle, **não conferida para a sua conta**. Confira na
+[calculadora da Oracle](https://www.oracle.com/cloud/costestimator.html) antes de criar a VM.
+
+| Item | Conta | Por mês |
+|---|---|---|
+| E4.Flex 2 OCPU + 8 GB, 6 h por domingo (~26 h/mês) | 2 × US$ 0,025 + 8 × US$ 0,0015 = ~US$ 0,062/h | ~US$ 1,60 |
+| Boot volume 100 GB (Balanced), cobra mesmo parado | ~US$ 0,0425/GB | ~US$ 4,25 |
+| Tráfego de saída | os primeiros 10 TB/mês são grátis | US$ 0 |
+| **Total** | | **~US$ 6/mês** |
+
+Com 4 OCPU, a parte da VM vai para ~US$ 3/mês. Os 200 GB de block storage do Always Free podem
+cobrir o disco, se o lab ARM não estiver usando essa cota. Para parar de pagar o disco: termine
+a instância e apague o boot volume no console.
+
+## Skins (opcional, desligado por padrão)
+
+> **Risco:** WeaponPaints dá skins que o jogador não tem, e isso viola as regras da Valve para
+> servidores. A punição conhecida é o **ban do GSLT e da conta Steam dona do token** (por isso a
+> conta descartável). Os jogadores não instalam nada e as contas deles não estão em jogo.
+
+Para ligar, no `.env` da VM:
+
+```bash
+COMPOSE_PROFILES=skins
+```
+
+e `docker compose up -d`. Isso sobe um MariaDB (`mariadb:11.4`) só na rede interna, com o banco
+`fraghub_skins` e um usuário `fraghub_skins` com acesso só a ele. O `pre.sh` instala WeaponPaints e
+dependências, grava a config e põe `FollowCS2ServerGuidelines=false` na CounterStrikeSharp. No jogo:
+`!ws`, `!knife`, `!gloves`, `!agents`, `!music`.
+
+Para desligar: esvazie `COMPOSE_PROFILES` e rode `docker compose up -d`. O WeaponPaints vai para
+`plugins/disabled` e a trava volta a `true`. O MariaDB fica parado com os dados no volume `skins-db`.
+
+## Atualizar plugins
+
+Troque versão, URL e sha256 juntos no `versions.lock` (`shasum -a 256 arquivo`) e rode
+`docker compose up -d --force-recreate`. Se o sha256 não bater, o servidor não sobe e o log diz qual
+plugin falhou. Depois de update grande do CS2, a CounterStrikeSharp às vezes precisa de versão nova.
+
+## Problemas comuns
+
+- **Ninguém conecta:** confira `sudo ufw status` (27015/udp), a Security List na Oracle e se o
+  container está de pé (`docker ps`).
+- **`[fraghub] pre.sh falhou`:** leia as linhas `[fraghub]` em `docker logs fraghub-cs2`.
+- **Lag:** suba para 4 OCPU (console da Oracle: *Edit shape*, com a VM parada).
+- **Demo não aparece:** a pasta `demos` precisa ser do uid 1000 (`sudo chown 1000:1000 demos`).
