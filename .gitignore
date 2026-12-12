@@ -86,5 +86,10 @@ Desktop.ini
 .pytest_cache/
 __pycache__/
 
-# Claude Code worktrees (locais)
-.claude/worktrees/
+# Configuração pessoal de agentes/editores (fica fora do repo)
+.claude/
+.mcp.json
+.opencode.json
+.cursorrules
+.windsurfrules
+.code-review-graph/
