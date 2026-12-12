@@ -71,7 +71,10 @@ const mapResultCore = z.object({
     .optional(),
 });
 
-const flexiblePlayers = z.union([z.array(z.record(z.unknown())), z.record(z.unknown())]);
+const flexiblePlayers = z.union([
+  z.array(z.record(z.string(), z.unknown())),
+  z.record(z.string(), z.unknown()),
+]);
 
 const seriesEndTeam = z.object({
   series_score: z.coerce.number().int().nonnegative().optional(),
@@ -157,7 +160,7 @@ function playersFromFlexible(raw: unknown, team: 'team1' | 'team2'): NormalizedM
 function parseGet5SeriesEnd(body: unknown): NormalizedMatch {
   const parsed = seriesEndCore.safeParse(body);
   if (!parsed.success) {
-    const msg = parsed.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
+    const msg = parsed.error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
     throw new Error(`Invalid series_end payload: ${msg}`);
   }
   const b = parsed.data;
@@ -220,7 +223,7 @@ export function parseMatchWebhook(body: unknown): NormalizedMatch {
   const coerced = coerceGet5PlayersRecords(body);
   const base = mapResultCore.safeParse(coerced);
   if (!base.success) {
-    const msg = base.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
+    const msg = base.error.issues.map((e) => `${e.path.join('.')}: ${e.message}`).join('; ');
     throw new Error(`Invalid webhook payload: ${msg}`);
   }
   const b = base.data;

@@ -70,7 +70,7 @@ router.post('/:name/:action', async (req, res) => {
   }
 
   try {
-    await execFileAsync('/usr/bin/sudo', ['/usr/bin/systemctl', action, name]);
+    await execFileAsync('/usr/bin/sudo', ['-n', '/usr/bin/systemctl', action, name]);
     const result = await getServiceStatus(name as ServiceName);
     res.json({ ok: true, service: result });
   } catch (err: unknown) {
