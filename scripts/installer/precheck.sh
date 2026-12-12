@@ -41,8 +41,13 @@ check_command() {
   command -v "$cmd" >/dev/null 2>&1 || fail "Comando obrigatorio ausente: $cmd"
 }
 
+# EUID is readonly in bash; tests override this function to simulate root.
+current_euid() {
+  printf '%s' "${EUID}"
+}
+
 check_not_root() {
-  if [ "${EUID}" -eq 0 ]; then
+  if [ "$(current_euid)" -eq 0 ]; then
     fail "Nao execute o installer como root. Use um usuario normal com permissao sudo."
   fi
 }

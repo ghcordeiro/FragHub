@@ -29,10 +29,12 @@ export interface LiveState {
 
 const LOSS_BONUS = [1400, 1900, 2400, 2900, 3400];
 
-let current: Omit<LiveState, 'roundHistory' | 'team1' | 'team2'> & {
-  team1: Omit<LiveTeamState, 'lossBonus'>;
-  team2: Omit<LiveTeamState, 'lossBonus'>;
-} | null = null;
+let current:
+  | (Omit<LiveState, 'roundHistory' | 'team1' | 'team2'> & {
+      team1: Omit<LiveTeamState, 'lossBonus'>;
+      team2: Omit<LiveTeamState, 'lossBonus'>;
+    })
+  | null = null;
 let roundHistory: Array<'team1' | 'team2'> = [];
 let consecutiveLosses = { team1: 0, team2: 0 };
 

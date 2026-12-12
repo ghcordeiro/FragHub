@@ -85,3 +85,6 @@ Desktop.ini
 # Testing
 .pytest_cache/
 __pycache__/
+
+# Claude Code worktrees (locais)
+.claude/worktrees/

@@ -66,12 +66,16 @@ jobs:
         run: |
           EXISTING="$(gh issue list --label "cs2-plugins" --state open --json number --jq '.[0].number' 2>/dev/null || echo '')"
           if [[ -z "$EXISTING" ]]; then
+            BODY_FILE="$(mktemp)"
+            cat > "$BODY_FILE" <<BODY
+          O workflow CS2 Plugin Watch encontrou erros ao consultar versões de plugins no GitHub.
+
+          Verifique o [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) para detalhes.
+
+          **Ação necessária:** verificar se os repositórios dos plugins estão acessíveis.
+          BODY
             gh issue create \
               --title "CS2 Plugin Watch: erro ao consultar versões ($(date -u '+%Y-%m-%d'))" \
-              --body "O workflow CS2 Plugin Watch encontrou erros ao consultar versões de plugins no GitHub.
-
-Verifique o [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) para detalhes.
-
-**Ação necessária:** verificar se os repositórios dos plugins estão acessíveis." \
+              --body-file "$BODY_FILE" \
               --label "cs2-plugins,maintenance"
           fi
