@@ -78,7 +78,12 @@ run_game_bootstrap() {
 
   # Ordem deterministica para reduzir variancia operacional.
   provision_instance "cs2" "$FRAGHUB_CS2_INSTANCE"
-  provision_instance "csgo" "$FRAGHUB_CSGO_INSTANCE"
+  # CS:GO legado e opt-in: baixa mais ~30 GB (app 740).
+  if [[ "${FRAGHUB_ENABLE_CSGO:-0}" == "1" ]]; then
+    provision_instance "csgo" "$FRAGHUB_CSGO_INSTANCE"
+  else
+    fraghub_log "INFO" "CS:GO legado nao solicitado (FRAGHUB_ENABLE_CSGO=0); a saltar."
+  fi
 
   umask 077
   date -Iseconds >"$GAME_BOOTSTRAP_MARKER"

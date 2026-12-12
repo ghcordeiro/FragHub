@@ -132,8 +132,9 @@ write_environment_files() {
     steam_state="$(generate_api_secret 48)"
   fi
 
-  webhook_secret=""
-  if [[ -f "$FRAGHUB_API_ENV_FILE" ]]; then
+  # O mesmo segredo vai no config_override.cfg do MatchZy (game-services.sh); por isso vem do effective.env.
+  webhook_secret="${FRAGHUB_WEBHOOK_SECRET:-}"
+  if [[ ${#webhook_secret} -lt 32 && -f "$FRAGHUB_API_ENV_FILE" ]]; then
     webhook_secret="$(grep -E '^WEBHOOK_SECRET=' "$FRAGHUB_API_ENV_FILE" 2>/dev/null | tail -n1 | cut -d= -f2- || true)"
   fi
   if [[ ${#webhook_secret} -lt 32 ]]; then

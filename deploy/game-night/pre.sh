@@ -23,7 +23,11 @@ fraghub_pre() (
   local name version group sha url file
   while read -r name version group sha url; do
     [[ -z "${name}" || "${name}" == \#* ]] && continue
-    if [[ "${group}" == skins && "${skins}" -eq 0 ]]; then continue; fi
+    case "${group}" in
+      base) ;;
+      skins) [[ "${skins}" -eq 1 ]] || continue ;;
+      *) continue ;; # "extended" e outros grupos são só do instalador
+    esac
     file="${cache}/${sha}"
     if [[ ! -f "${file}" ]]; then
       log "baixando ${name} ${version}"

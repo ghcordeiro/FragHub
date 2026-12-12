@@ -40,6 +40,18 @@ bash scripts/installer/install.sh
 
 > **Requirements:** Ubuntu 22.04 or 24.04 LTS, `sudo`, network access. Game stack and resource sizing: see `.specs/project/ROADMAP.md` and installer pre-checks.
 
+The wizard asks whether to install the CS2 game server. If yes, it asks for the GSLT (`FRAGHUB_GSLT`,
+masked in logs, stored only in `~/.fraghub/installer/effective.env` and the LinuxGSM config), the join
+password, skins and legacy CS:GO (both off by default). It writes `hostname`, `rcon_password` and
+`sv_password`, points the MatchZy webhook at the API (so matches feed ELO and ranking), and starts
+`fraghub-cs2`. Plugin versions are pinned with sha256 in `deploy/game-night/versions.lock`.
+Non-interactive: see `config.example.env` and `bash scripts/installer/install.sh --config <file>`.
+
+> **Skins warning:** `FRAGHUB_ENABLE_SKINS=1` installs WeaponPaints and sets
+> `FollowCS2ServerGuidelines=false`. Giving players items they do not own breaks Valve's server
+> guidelines and can get the GSLT and its Steam account banned. Only use it with a throwaway
+> account's GSLT on a private, password-protected server.
+
 ## Requirements (typical lab server)
 
 | Component | Minimum | Recommended |

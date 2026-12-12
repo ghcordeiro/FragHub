@@ -12,6 +12,8 @@ source "${SCRIPT_DIR}/logging.sh"
 source "${SCRIPT_DIR}/lib/lgsm-paths.sh"
 # shellcheck source=lib/cs2-extended-download.sh
 source "${SCRIPT_DIR}/lib/cs2-extended-download.sh"
+# shellcheck source=lib/plugin-lock.sh
+source "${SCRIPT_DIR}/lib/plugin-lock.sh"
 
 INPUT_DIR="${FRAGHUB_INPUT_DIR:-${HOME}/.fraghub/installer}"
 EFFECTIVE_FILE="${FRAGHUB_EFFECTIVE_ENV:-${INPUT_DIR}/effective.env}"
@@ -35,7 +37,8 @@ require_tools() {
   command -v curl >/dev/null 2>&1 || fail "curl nao encontrado."
   command -v unzip >/dev/null 2>&1 || fail "unzip nao encontrado."
   command -v tar >/dev/null 2>&1 || fail "tar nao encontrado."
-  command -v python3 >/dev/null 2>&1 || fail "python3 necessario para resolver URLs de release."
+  command -v python3 >/dev/null 2>&1 || fail "python3 necessario (gameinfo.gi e configs JSON)."
+  command -v sha256sum >/dev/null 2>&1 || fail "sha256sum nao encontrado."
 }
 
 load_effective_env() {
@@ -112,105 +115,25 @@ PYEOF
 
 install_metamod_cs2() {
   local dst="$1"
-  local version=""
-  if [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]]; then
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download do Metamod:Source."
-  else
-    local url tmp
-    url="$(fraghub_metamod_tar_url)" || fail "Falha ao obter URL do Metamod:Source (AlliedModders)."
-    version="$(printf '%s' "$url" | grep -oE 'mmsource-[0-9]+\.[0-9]+\.[0-9]+-[a-z0-9]+' | head -n1 || true)"
-    tmp="$(mktemp -d)"
-    fraghub_log "INFO" "A descarregar Metamod:Source: ${url}"
-    curl -fsSL "$url" -o "${tmp}/metamod.tar.gz"
-    mkdir -p "${dst}/addons"
-    tar -xzf "${tmp}/metamod.tar.gz" -C "${dst}"
-    rm -rf "$tmp"
-    fraghub_log "INFO" "Metamod:Source extraido para ${dst}/addons/metamod/"
-  fi
+  fraghub_plugin_install metamod "$dst" || fail "Falha ao instalar Metamod:Source (ver ${FRAGHUB_PLUGINS_LOCK})."
   patch_gameinfo_gi "${dst}/gameinfo.gi"
   fraghub_chown_game_subtree "${dst}/addons/metamod"
-  install_plugin_marker "metamod" "$version"
+  install_plugin_marker "metamod" "$FRAGHUB_PLUGIN_VERSION"
 }
 
 install_css_cs2() {
   local dst="$1"
-  local version=""
-  if [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]]; then
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download do CounterStrikeSharp."
-  else
-    local url tmp unst
-    url="$(fraghub_css_zip_url)" || fail "Falha ao obter URL do CounterStrikeSharp (GitHub)."
-    version="$(printf '%s' "$url" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)"
-    tmp="$(mktemp -d)"
-    unst="${tmp}/extract"
-    mkdir -p "$unst"
-    fraghub_log "INFO" "A descarregar CounterStrikeSharp (com runtime): ${url}"
-    curl -fsSL "$url" -o "${tmp}/counterstrikesharp.zip"
-    unzip -q -o "${tmp}/counterstrikesharp.zip" -d "$unst"
-    [[ -d "${unst}/addons/counterstrikesharp" ]] || fail "Pacote CSS invalido: falta addons/counterstrikesharp/ no ZIP."
-    mkdir -p "${dst}/addons"
-    cp -a "${unst}/addons/." "${dst}/addons/"
-    rm -rf "$tmp"
-    fraghub_log "INFO" "CounterStrikeSharp extraido para ${dst}/addons/counterstrikesharp/"
-  fi
+  fraghub_plugin_install counterstrikesharp "$dst" || fail "Falha ao instalar CounterStrikeSharp (ver ${FRAGHUB_PLUGINS_LOCK})."
+  [[ -d "${dst}/addons/counterstrikesharp" ]] || fail "CounterStrikeSharp ausente em ${dst}/addons/counterstrikesharp/."
   fraghub_chown_game_subtree "${dst}/addons/counterstrikesharp"
-  install_plugin_marker "counterstrikesharp" "$version"
+  install_plugin_marker "counterstrikesharp" "$FRAGHUB_PLUGIN_VERSION"
 }
 
 install_matchzy_cs2() {
   local dst="$1"
-  local plugin_dir="${dst}/addons/counterstrikesharp/plugins/MatchZy"
-  local version=""
-  if [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]]; then
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download do MatchZy."
-  else
-    local url tmp unst
-    url="$(fraghub_matchzy_zip_url)" || fail "Falha ao obter URL do MatchZy (GitHub)."
-    version="$(printf '%s' "$url" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)"
-    tmp="$(mktemp -d)"
-    unst="${tmp}/extract"
-    mkdir -p "$unst"
-    fraghub_log "INFO" "A descarregar MatchZy: ${url}"
-    curl -fsSL "$url" -o "${tmp}/matchzy.zip"
-    unzip -q -o "${tmp}/matchzy.zip" -d "$unst"
-    local src_plugin="${unst}/addons/counterstrikesharp/plugins/MatchZy"
-    [[ -d "$src_plugin" ]] || fail "Pacote MatchZy invalido: falta addons/counterstrikesharp/plugins/MatchZy/ no ZIP."
-    mkdir -p "$plugin_dir"
-    cp -a "${src_plugin}/." "$plugin_dir/"
-    [[ -d "${unst}/cfg" ]] && cp -a "${unst}/cfg/." "${dst}/cfg/"
-    rm -rf "$tmp"
-    fraghub_log "INFO" "MatchZy extraido para ${plugin_dir}/"
-  fi
-  fraghub_chown_game_subtree "$plugin_dir"
-  install_plugin_marker "matchzy" "$version"
-}
-
-install_weaponpaints_cs2() {
-  local dst="$1"
-  local plugin_dir="${dst}/addons/counterstrikesharp/plugins/WeaponPaints"
-  local version=""
-  if [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]]; then
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download do WeaponPaints."
-  else
-    local url tmp unst
-    url="$(fraghub_github_weaponpaints_zip_url)" || fail "Falha ao obter URL do WeaponPaints (GitHub)."
-    version="$(printf '%s' "$url" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)"
-    tmp="$(mktemp -d)"
-    unst="${tmp}/extract"
-    mkdir -p "$unst"
-    fraghub_log "INFO" "A descarregar WeaponPaints: ${url}"
-    curl -fsSL "$url" -o "${tmp}/weaponpaints.zip"
-    unzip -q -o "${tmp}/weaponpaints.zip" -d "$unst"
-    # ZIP structure: WeaponPaints/ at root (no addons/... prefix)
-    local src_plugin="${unst}/WeaponPaints"
-    [[ -d "$src_plugin" ]] || fail "Pacote WeaponPaints invalido: falta WeaponPaints/ no ZIP."
-    mkdir -p "$plugin_dir"
-    cp -a "${src_plugin}/." "$plugin_dir/"
-    rm -rf "$tmp"
-    fraghub_log "INFO" "WeaponPaints extraido para ${plugin_dir}/"
-  fi
-  fraghub_chown_game_subtree "$plugin_dir"
-  install_plugin_marker "weaponpaints" "$version"
+  fraghub_plugin_install matchzy "$dst" || fail "Falha ao instalar MatchZy (ver ${FRAGHUB_PLUGINS_LOCK})."
+  fraghub_chown_game_subtree "${dst}/addons/counterstrikesharp/plugins/MatchZy"
+  install_plugin_marker "matchzy" "$FRAGHUB_PLUGIN_VERSION"
 }
 
 install_fraghub_tags_cs2() {
@@ -300,7 +223,6 @@ verify_base_installation() {
   [[ -f "${CS2_PLUGIN_ROOT}/metamod/.installed" ]] || fail "Marcador metamod ausente."
   [[ -f "${CS2_PLUGIN_ROOT}/counterstrikesharp/.installed" ]] || fail "Marcador counterstrikesharp ausente."
   [[ -f "${CS2_PLUGIN_ROOT}/matchzy/.installed" ]] || fail "Marcador matchzy ausente."
-  [[ -f "${CS2_PLUGIN_ROOT}/weaponpaints/.installed" ]] || fail "Marcador weaponpaints ausente."
 }
 
 run_plugins_cs2() {
@@ -322,7 +244,7 @@ run_plugins_cs2() {
   install_metamod_cs2 "$dst"
   install_css_cs2 "$dst"
   install_matchzy_cs2 "$dst"
-  install_weaponpaints_cs2 "$dst"
+  # WeaponPaints (skins) fica no plugins-extended-cs2.sh, só com FRAGHUB_ENABLE_SKINS=1.
 
   load_effective_env
   install_fraghub_tags_cs2

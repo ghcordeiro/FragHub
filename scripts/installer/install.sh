@@ -99,6 +99,13 @@ run_step input "${SCRIPT_DIR}/input.sh" \
 run_step secrets "${SCRIPT_DIR}/secrets.sh" \
   "Segredos e configuracao efetiva" \
   "Segredos e configuracao efetiva aplicados."
+# O wizard grava as escolhas (servidor de jogo, skins, CS:GO) no effective.env.
+if [[ -f "$EFFECTIVE_FILE" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  source "$EFFECTIVE_FILE"
+  set +a
+fi
 run_step bootstrap "${SCRIPT_DIR}/bootstrap.sh" \
   "Bootstrap de dependencias base" \
   "Bootstrap finalizado."
@@ -110,20 +117,24 @@ if [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]]; then
     "Pre-check da stack de jogo" \
     "Pre-check da stack de jogo finalizado."
   run_step game_bootstrap "${SCRIPT_DIR}/game-bootstrap.sh" \
-    "Provisionamento baseline CS2/CS:GO" \
+    "Provisionamento baseline CS2 (CS:GO so com FRAGHUB_ENABLE_CSGO=1)" \
     "Provisionamento baseline de jogo finalizado."
   run_step plugins_cs2 "${SCRIPT_DIR}/plugins-cs2.sh" \
     "Instalacao de plugins base CS2" \
     "Plugins base CS2 finalizados."
-  run_step plugins_csgo "${SCRIPT_DIR}/plugins-csgo.sh" \
-    "Instalacao de plugins base CS:GO" \
-    "Plugins base CS:GO finalizados."
+  if [[ "${FRAGHUB_ENABLE_CSGO:-0}" == "1" ]]; then
+    run_step plugins_csgo "${SCRIPT_DIR}/plugins-csgo.sh" \
+      "Instalacao de plugins base CS:GO" \
+      "Plugins base CS:GO finalizados."
+  fi
   run_step plugins_extended_cs2 "${SCRIPT_DIR}/plugins-extended-cs2.sh" \
     "Instalacao de plugins estendidos CS2" \
     "Plugins estendidos CS2 finalizados."
-  run_step plugins_extended_csgo "${SCRIPT_DIR}/plugins-extended-csgo.sh" \
-    "Instalacao de plugins estendidos CS:GO" \
-    "Plugins estendidos CS:GO finalizados."
+  if [[ "${FRAGHUB_ENABLE_CSGO:-0}" == "1" ]]; then
+    run_step plugins_extended_csgo "${SCRIPT_DIR}/plugins-extended-csgo.sh" \
+      "Instalacao de plugins estendidos CS:GO" \
+      "Plugins estendidos CS:GO finalizados."
+  fi
   run_step game_services "${SCRIPT_DIR}/game-services.sh" \
     "Configuracao de servicos de jogo" \
     "Servicos de jogo configurados."
@@ -134,7 +145,7 @@ if [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]]; then
     "Resumo da stack de jogo" \
     "Resumo da stack de jogo finalizado."
 else
-  echo "==> Stack de jogo desabilitada (FRAGHUB_ENABLE_GAME_STACK=0)."
+  echo "==> Stack de jogo nao instalada (respondido 'nao' no wizard ou FRAGHUB_ENABLE_GAME_STACK=0)."
 fi
 run_step database_backup "${SCRIPT_DIR}/database-backup.sh" \
   "Configuracao de backup diario do banco" \

@@ -1,81 +1,92 @@
 name: CS2 Plugin Version Watch
 
+# Confere todo dia se saiu release nova dos plugins do versions.lock e abre (ou atualiza) um PR
+# com versão, URL e sha256 novos. O lock é o mesmo da noite de jogo e do instalador.
+# PR aberto com o GITHUB_TOKEN não dispara o CI sozinho: rode o CI pelo PR antes de mergear,
+# e teste num servidor, porque update do CS2 às vezes quebra plugin.
+
 on:
   schedule:
     # Daily at 08:00 UTC
     - cron: "0 8 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
 jobs:
-  check-plugin-versions:
-    name: Check CS2 plugin latest versions
+  bump-lock:
+    name: Bump versions.lock
     runs-on: ubuntu-22.04
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Query GitHub releases for all CS2 plugins
-        id: versions
+      - name: Check latest releases and update lock
+        id: bump
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
-          fetch_latest() {
-            local repo="$1"
-            local tag
-            tag="$(curl -fsSL \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer ${{ github.token }}" \
-              "https://api.github.com/repos/${repo}/releases/latest" \
-              | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('tag_name','unknown'))" 2>/dev/null || echo 'error')"
-            printf '%s' "$tag"
-          }
+          set -o pipefail
+          python3 scripts/ci/bump-plugin-lock.py deploy/game-night/versions.lock | tee "$RUNNER_TEMP/bumped.txt"
+          {
+            echo "## CS2 plugins — $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo ""
+            if [[ -s "$RUNNER_TEMP/bumped.txt" ]]; then sed 's/^/- /' "$RUNNER_TEMP/bumped.txt"; else echo "Nada novo."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if git diff --quiet -- deploy/game-night/versions.lock; then
+            echo "changed=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=1" >> "$GITHUB_OUTPUT"
+          fi
 
-          echo "## CS2 Plugin Version Report — $(date -u '+%Y-%m-%d %H:%M UTC')" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Plugin | Latest Release |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|--------|---------------|" >> "$GITHUB_STEP_SUMMARY"
-
-          declare -A PLUGINS=(
-            ["Metamod:Source"]="alliedmodders/metamod-source"
-            ["CounterStrikeSharp"]="roflmuffin/CounterStrikeSharp"
-            ["MatchZy"]="shobhit-pathak/MatchZy"
-            ["WeaponPaints"]="Nereziel/cs2-WeaponPaints"
-            ["CS2-SimpleAdmin"]="daffyyyy/CS2-SimpleAdmin"
-            ["AnyBaseLibCS2"]="NickFox007/AnyBaseLibCS2"
-            ["PlayerSettingsCS2"]="NickFox007/PlayerSettingsCS2"
-            ["MenuManagerCS2"]="NickFox007/MenuManagerCS2"
-          )
-
-          HAS_ERROR=0
-          for name in "${!PLUGINS[@]}"; do
-            repo="${PLUGINS[$name]}"
-            tag="$(fetch_latest "$repo")"
-            echo "| ${name} | \`${tag}\` |" >> "$GITHUB_STEP_SUMMARY"
-            if [[ "$tag" == "error" ]]; then
-              HAS_ERROR=1
-              echo "::warning::Failed to fetch latest version for ${name} (${repo})"
-            else
-              echo "::notice::${name}: latest=${tag}"
-            fi
-          done
-
-          echo "HAS_ERROR=${HAS_ERROR}" >> "$GITHUB_OUTPUT"
+      - name: Open or update PR
+        if: steps.bump.outputs.changed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="chore/plugin-lock-bump"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add deploy/game-night/versions.lock
+          git commit -m "chore(plugins): atualiza versions.lock" -m "$(cat "$RUNNER_TEMP/bumped.txt")"
+          git push --force origin "$branch"
+          body_file="$RUNNER_TEMP/body.md"
+          {
+            echo "Release nova de plugin do CS2. Versão, URL e sha256 atualizados pelo workflow cs2-plugin-watch."
+            echo ""
+            sed 's/^/- /' "$RUNNER_TEMP/bumped.txt"
+            echo ""
+            echo "Antes de mergear: rode o CI e suba o servidor de teste (noite de jogo ou instalador)."
+            echo "Update do CS2 às vezes quebra plugin e exige CounterStrikeSharp nova."
+          } > "$body_file"
+          if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -qx OPEN; then
+            gh pr edit "$branch" --body-file "$body_file"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "chore(plugins): atualiza versions.lock" --body-file "$body_file"
+          fi
 
       - name: Create issue if fetch errors occurred
-        if: steps.versions.outputs.HAS_ERROR == '1'
+        if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           EXISTING="$(gh issue list --label "cs2-plugins" --state open --json number --jq '.[0].number' 2>/dev/null || echo '')"
           if [[ -z "$EXISTING" ]]; then
             BODY_FILE="$(mktemp)"
-            cat > "$BODY_FILE" <<BODY
-          O workflow CS2 Plugin Watch encontrou erros ao consultar versões de plugins no GitHub.
-
-          Verifique o [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}) para detalhes.
-
-          **Ação necessária:** verificar se os repositórios dos plugins estão acessíveis.
-          BODY
+            {
+              echo "O workflow CS2 Plugin Watch falhou ao consultar ou atualizar versões de plugins."
+              echo ""
+              echo "Veja o [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            } > "$BODY_FILE"
             gh issue create \
               --title "CS2 Plugin Watch: erro ao consultar versões ($(date -u '+%Y-%m-%d'))" \
               --body-file "$BODY_FILE" \
-              --label "cs2-plugins,maintenance"
+              --label "cs2-plugins,maintenance" || gh issue create \
+              --title "CS2 Plugin Watch: erro ao consultar versões ($(date -u '+%Y-%m-%d'))" \
+              --body-file "$BODY_FILE"
           fi

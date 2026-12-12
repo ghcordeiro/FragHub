@@ -62,7 +62,7 @@ run_summary() {
   echo "  - Nginx (HTTP 80 / HTTPS 443 se configurado depois)"
   echo "  - MariaDB (servico local)"
   echo "  - Node.js 20 LTS"
-  echo "  - UFW (22, 80, 443, 27015/tcp+udp, 27005/udp)"
+  echo "  - UFW (22, 80, 443, 27015/udp, 27005/udp; RCON 27015/tcp fechado)"
   echo "  - LinuxGSM: ${FRAGHUB_LINUXGSM_DIR}/linuxgsm.sh"
   echo "  - Utilizador sistema: fraghub"
   echo "  - Banco: fraghub_db + fraghub_app + schema_migrations/users/matches/stats"
@@ -72,8 +72,9 @@ run_summary() {
   echo "  - Portal web: /opt/fraghub/portal/dist (build Vite a partir de fraghub-web)"
   echo "  - Nginx: site fraghub em :80 (proxy /api -> API, ficheiros estaticos do portal)"
   if [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]]; then
-    echo "  - Plugins estendidos CS2: CS2-SimpleAdmin, WeaponPaints, demo-recorder"
-    echo "  - Plugins estendidos CS:GO: SourceBans++, Weapons & Knives, RankMe"
+    echo "  - Plugins estendidos CS2: CS2-SimpleAdmin, demo-recorder$([[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" ]] && echo ', WeaponPaints (skins)')"
+    [[ "${FRAGHUB_ENABLE_CSGO:-0}" == "1" ]] && echo "  - Plugins estendidos CS:GO: SourceBans++, Weapons & Knives, RankMe"
+    echo "  - Entrar no servidor: connect <ip>:27015; password <FRAGHUB_SERVER_PASSWORD do ${EFFECTIVE_FILE:-effective.env}>"
   fi
   echo ""
   echo "## Pendente / proximas milestones"
