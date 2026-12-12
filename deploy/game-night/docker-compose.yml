@@ -35,7 +35,7 @@ services:
       # Lidas pelo pre.sh
       FRAGHUB_PROFILES: ${COMPOSE_PROFILES:-}
       FRAGHUB_ADMINS: ${FRAGHUB_ADMINS:-}
-      FRAGHUB_SKINS_DB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:-}
+      FRAGHUB_SKINS_DB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:?rode ./gerar-env.sh}
     volumes:
       - cs2:/home/steam/cs2-dedicated
       - ${FRAGHUB_DEMOS_DIR:-./demos}:/home/steam/cs2-dedicated/game/csgo/demos
@@ -63,7 +63,7 @@ services:
       # O usuário fraghub_skins só tem acesso ao banco fraghub_skins.
       MARIADB_DATABASE: fraghub_skins
       MARIADB_USER: fraghub_skins
-      MARIADB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:-}
+      MARIADB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:?rode ./gerar-env.sh}
     volumes:
       - skins-db:/var/lib/mysql
     healthcheck:

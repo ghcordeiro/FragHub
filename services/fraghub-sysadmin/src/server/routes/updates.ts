@@ -1,16 +1,20 @@
 import { Router } from 'express';
 import { spawn } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
+import { join } from 'path';
 
 const router = Router();
 
+// Paths come from the installer (sysadmin-setup.sh reads them from effective.env).
+const LINUXGSM_DIR = process.env.FRAGHUB_LINUXGSM_DIR ?? '/home/fraghub/fraghub/linuxgsm';
+
 const GAME_CONFIG: Record<string, { script: string; serverName: string }> = {
   cs2: {
-    script: '/home/fraghub/lgsm/cs2server',
+    script: join(LINUXGSM_DIR, process.env.FRAGHUB_CS2_INSTANCE || 'cs2server'),
     serverName: 'CS2',
   },
   csgo: {
-    script: '/home/fraghub/lgsm/csgoserver',
+    script: join(LINUXGSM_DIR, process.env.FRAGHUB_CSGO_INSTANCE || 'csgoserver'),
     serverName: 'CS:GO',
   },
 };
@@ -19,7 +23,7 @@ const STATE_DIR = process.env.FRAGHUB_STATE_DIR ?? '/opt/fraghub/state';
 const MONITOR_STATE_FILE = `${STATE_DIR}/cs2-monitor.state`;
 const UPDATE_LOG = `${STATE_DIR}/cs2-update.log`;
 const REPO_ROOT = process.env.FRAGHUB_REPO_ROOT ?? '/opt/fraghub/repo';
-const PLUGIN_UPDATE_SCRIPT = `${REPO_ROOT}/scripts/plugin-update-cs2.sh`;
+const PLUGIN_UPDATE_SCRIPT = join(REPO_ROOT, 'scripts', 'plugin-update-cs2.sh');
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -60,6 +64,48 @@ function sseStream(res: import('express').Response) {
   return (event: string, data: string) => {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   };
+}
+
+// Runs each [cmd, args] in order, without a shell, streaming output; stops at the first failure.
+// Everything runs as the panel's own user (the LinuxGSM owner): no sudo, no root.
+function runSteps(
+  req: import('express').Request,
+  res: import('express').Response,
+  send: (event: string, data: string) => void,
+  steps: Array<[string, string[]]>,
+) {
+  let current: ReturnType<typeof spawn> | null = null;
+  let aborted = false;
+  req.on('close', () => {
+    aborted = true;
+    current?.kill();
+  });
+
+  const next = (i: number) => {
+    const step = steps[i];
+    if (!step || aborted) {
+      send('done', '0');
+      res.end();
+      return;
+    }
+    const child = spawn(step[0], step[1], { env: { ...process.env, TERM: 'dumb' } });
+    current = child;
+    const forward = (chunk: Buffer) => {
+      for (const line of chunk.toString().split('\n').filter(Boolean)) send('line', line);
+    };
+    child.stdout?.on('data', forward);
+    child.stderr?.on('data', forward);
+    child.on('error', (err) => send('line', `[ERROR] ${err.message}`));
+    child.on('close', (code) => {
+      if (code === 0) {
+        next(i + 1);
+        return;
+      }
+      send('done', String(code ?? 1));
+      res.end();
+    });
+  };
+  next(0);
 }
 
 // ---------------------------------------------------------------------------
@@ -111,42 +157,15 @@ router.post('/cs2/full-update', (req, res) => {
   const send = sseStream(res);
   send('start', 'Starting full CS2 update pipeline (binary update + plugin reinstall)...');
 
-  // Run LGSM update, then plugin-update-cs2.sh sequentially via shell
+  const steps: Array<[string, string[]]> = [];
   const lgsmScript = GAME_CONFIG['cs2'].script;
-  const lgsmExists = existsSync(lgsmScript);
-
-  const commands: string[] = [];
-  if (lgsmExists) {
-    commands.push(`sudo -u fraghub ${lgsmScript} update`);
+  if (existsSync(lgsmScript)) {
+    steps.push([lgsmScript, ['update']]);
   } else {
     send('line', '[WARN] LinuxGSM script not found — skipping binary update, proceeding to plugin reinstall.');
   }
-  commands.push(`bash ${PLUGIN_UPDATE_SCRIPT}`);
-
-  const shellCmd = commands.join(' && ');
-  const child = spawn('/bin/bash', ['-c', shellCmd], {
-    env: { ...process.env, TERM: 'dumb' },
-  });
-
-  child.stdout.on('data', (chunk: Buffer) => {
-    for (const line of chunk.toString().split('\n').filter(Boolean)) {
-      send('line', line);
-    }
-  });
-
-  child.stderr.on('data', (chunk: Buffer) => {
-    for (const line of chunk.toString().split('\n').filter(Boolean)) {
-      send('line', line);
-    }
-  });
-
-  child.on('close', (code) => {
-    send('done', String(code ?? 0));
-    res.end();
-  });
-
-  const cleanup = () => child.kill();
-  req.on('close', cleanup);
+  steps.push(['/bin/bash', [PLUGIN_UPDATE_SCRIPT]]);
+  runSteps(req, res, send, steps);
 });
 
 // ---------------------------------------------------------------------------
@@ -154,7 +173,7 @@ router.post('/cs2/full-update', (req, res) => {
 // ---------------------------------------------------------------------------
 router.post('/:game', (req, res) => {
   const { game } = req.params;
-  const cfg = GAME_CONFIG[game];
+  const cfg = Object.hasOwn(GAME_CONFIG, game) ? GAME_CONFIG[game] : undefined;
 
   if (!cfg) {
     res.status(400).json({ error: 'Unknown game' });
@@ -168,30 +187,7 @@ router.post('/:game', (req, res) => {
 
   const send = sseStream(res);
   send('start', `Starting binary update for ${cfg.serverName}...`);
-
-  const child = spawn('/usr/bin/sudo', ['-u', 'fraghub', cfg.script, 'update'], {
-    env: { ...process.env, TERM: 'dumb' },
-  });
-
-  child.stdout.on('data', (chunk: Buffer) => {
-    for (const line of chunk.toString().split('\n').filter(Boolean)) {
-      send('line', line);
-    }
-  });
-
-  child.stderr.on('data', (chunk: Buffer) => {
-    for (const line of chunk.toString().split('\n').filter(Boolean)) {
-      send('line', line);
-    }
-  });
-
-  child.on('close', (code) => {
-    send('done', String(code ?? 0));
-    res.end();
-  });
-
-  const cleanup = () => child.kill();
-  req.on('close', cleanup);
+  runSteps(req, res, send, [[cfg.script, ['update']]]);
 });
 
 export default router;

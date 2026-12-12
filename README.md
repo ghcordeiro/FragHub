@@ -19,7 +19,7 @@ FragHub is an open source toolkit that provides a complete CS2/CS:GO community s
 - **HTTP API** (`services/fraghub-api`) — Express, TypeScript, JWT auth (email/password + Google OAuth), refresh rotation, rate limits, matchmaking queue
 - **Web portal** (`fraghub-web`) — React + Vite + TypeScript: player profiles, ELO chart, K/D leaderboard, match history, admin panel
 - **Live scoreboard** — Real-time in-game match state served via `/api/live`
-- **SysAdmin panel** (`services/fraghub-sysadmin`) — LAN-only, no-auth Express + React app for server management: services, logs, database, system info, CS2 updates
+- **SysAdmin panel** (`services/fraghub-sysadmin`) — LAN-only, token-protected Express + React app for server management: services, logs, database, system info, CS2 updates
 - **ELO-style levels** — Glicko-2 simplified algorithm, 10 levels (1–10)
 - **CS2 plugins** (C# / CounterStrikeSharp):
   - `fraghub-tags` — in-game level tag display
@@ -92,7 +92,7 @@ Faceit-style ranking with 10 levels (detail in `.specs/project/LEVELS.md`):
 |---------|------|---------|
 | `fraghub-api` | configured (default 3000) | REST API — auth, players, matches, queue, live, admin |
 | `fraghub-web` | served via Nginx | Public web portal |
-| `fraghub-sysadmin` | 8080 (LAN-only) | Server management panel — no auth required |
+| `fraghub-sysadmin` | 8080 (LAN-only) | Server management panel — token required (see `SECURITY.md`) |
 
 ## Documentation
 

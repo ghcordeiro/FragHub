@@ -1,57 +1,31 @@
 import { config } from 'dotenv';
 config();
 
-import express from 'express';
-import helmet from 'helmet';
-import cors from 'cors';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import { existsSync } from 'fs';
 
-import { lanOnly } from './middleware/lanOnly.js';
-import servicesRouter from './routes/services.js';
-import logsRouter from './routes/logs.js';
-import databaseRouter from './routes/database.js';
-import updatesRouter from './routes/updates.js';
-import systemRouter from './routes/system.js';
+import { createApp } from './app.js';
+import { MIN_TOKEN_LENGTH } from './middleware/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const app = express();
-const PORT = Number(process.env['PORT'] ?? 8080);
+const PORT = Number(process.env['PORT'] ?? 8081);
+// Loopback by default: the panel is reached through the Nginx LAN block. Set SYSADMIN_HOST to change it.
+const HOST = process.env['SYSADMIN_HOST'] || '127.0.0.1';
+const TOKEN = process.env['SYSADMIN_TOKEN'] ?? '';
 
-app.set('trust proxy', 1);
-
-app.use(
-  helmet({
-    contentSecurityPolicy: false,
-  }),
-);
-app.use(cors({ origin: false }));
-app.use(express.json());
-
-app.use(lanOnly);
-
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok' });
-});
-
-app.use('/api/services', servicesRouter);
-app.use('/api/logs', logsRouter);
-app.use('/api/db', databaseRouter);
-app.use('/api/updates', updatesRouter);
-app.use('/api/system', systemRouter);
-
-// Serve React build in production
-const publicDir = join(__dirname, '..', 'public');
-if (existsSync(publicDir)) {
-  app.use(express.static(publicDir));
-  app.get('*', (_req, res) => {
-    res.sendFile(join(publicDir, 'index.html'));
-  });
+if (TOKEN.length < MIN_TOKEN_LENGTH) {
+  console.error(`[fraghub-sysadmin] SYSADMIN_TOKEN missing or shorter than ${MIN_TOKEN_LENGTH} characters; refusing to start.`);
+  process.exit(1);
 }
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`[fraghub-sysadmin] Running on port ${PORT}`);
+const app = createApp({
+  token: TOKEN,
+  trustProxy: process.env['SYSADMIN_TRUST_PROXY'] || undefined,
+  publicDir: join(__dirname, '..', 'public'),
+});
+
+app.listen(PORT, HOST, () => {
+  console.log(`[fraghub-sysadmin] Running on ${HOST}:${PORT}`);
 });
