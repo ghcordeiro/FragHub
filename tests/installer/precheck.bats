@@ -36,11 +36,10 @@ run_check_in_subshell() {
 # ---------------------------------------------------------------------------
 
 @test "check_not_root: passes when EUID is not 0" {
-  # Run as the current (non-root) user — should succeed
   run bash -c "
-    EUID=1000
     LOG_FILE=/dev/null
     source '${PRECHECK}'
+    current_euid() { printf 1000; }
     check_not_root
   "
   [ "$status" -eq 0 ]
@@ -48,13 +47,13 @@ run_check_in_subshell() {
 
 @test "check_not_root: fails when EUID is 0" {
   run bash -c "
-    EUID=0
     LOG_FILE=/dev/null
     source '${PRECHECK}'
+    current_euid() { printf 0; }
     check_not_root
   "
   [ "$status" -ne 0 ]
-  [[ "$output" == *"root"* ]] || [[ "$output" == *"root"* ]]
+  [[ "$output" == *"root"* ]]
 }
 
 # ---------------------------------------------------------------------------
