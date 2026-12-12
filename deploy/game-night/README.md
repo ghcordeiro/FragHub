@@ -50,9 +50,6 @@ Para mudar: `FRAGHUB_OCPUS=4`, `FRAGHUB_MEMORY_GB=16`, `FRAGHUB_SSH_PUBKEY=~/.ss
 O `cloud-init.yaml` leva uns 5 minutos: instala Docker e UFW, cria swap de 4 GB, clona o repo em
 `/opt/FragHub`, gera o `.env` com as senhas e baixa a imagem.
 
-> Enquanto este diretório não estiver no `main`, troque `--branch main` por `--branch feat/game-night`
-> no `cloud-init.yaml` antes de criar a VM.
-
 ### Primeira subida
 
 Faça antes do primeiro domingo: o jogo tem ~60 GB e o download leva de 15 a 30 minutos.
@@ -151,7 +148,9 @@ Para desligar: esvazie `COMPOSE_PROFILES` e rode `docker compose up -d`. O Weapo
 
 ## Atualizar plugins
 
-Troque versão, URL e sha256 juntos no `versions.lock` (`shasum -a 256 arquivo`) e rode
+O workflow `cs2-plugin-watch` confere todo dia se saiu release nova e abre um PR que atualiza o
+`versions.lock` (versão, URL e sha256). O mesmo lock vale para o instalador. Para trocar à mão:
+mude versão, URL e sha256 juntos (`shasum -a 256 arquivo`) e rode
 `docker compose up -d --force-recreate`. Se o sha256 não bater, o servidor não sobe e o log diz qual
 plugin falhou. Depois de update grande do CS2, a CounterStrikeSharp às vezes precisa de versão nova.
 

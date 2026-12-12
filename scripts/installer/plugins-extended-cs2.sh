@@ -11,6 +11,10 @@ source "${SCRIPT_DIR}/logging.sh"
 source "${SCRIPT_DIR}/lib/cs2-extended-download.sh"
 # shellcheck source=lib/lgsm-paths.sh
 source "${SCRIPT_DIR}/lib/lgsm-paths.sh"
+# shellcheck source=lib/plugin-lock.sh
+source "${SCRIPT_DIR}/lib/plugin-lock.sh"
+# shellcheck source=lib/cs2-server-config.sh
+source "${SCRIPT_DIR}/lib/cs2-server-config.sh"
 
 INPUT_DIR="${FRAGHUB_INPUT_DIR:-${HOME}/.fraghub/installer}"
 EFFECTIVE_FILE="${FRAGHUB_EFFECTIVE_ENV:-${INPUT_DIR}/effective.env}"
@@ -28,7 +32,10 @@ FRAGHUB_STATE_DIR="${FRAGHUB_STATE_DIR:-/opt/fraghub/state}"
 FRAGHUB_MATCHZY_HOOK_FILE="${FRAGHUB_MATCHZY_HOOK_FILE:-${FRAGHUB_STATE_DIR}/matchzy-on-match-end.cfg}"
 FRAGHUB_CS2_MANIFEST="${FRAGHUB_CS2_MANIFEST:-${FRAGHUB_STATE_DIR}/plugins-cs2.json}"
 FRAGHUB_DB_APP_DEFAULTS="${FRAGHUB_DB_APP_DEFAULTS:-${INPUT_DIR}/mysql-app.cnf}"
+FRAGHUB_DB_SKINS_DEFAULTS="${FRAGHUB_DB_SKINS_DEFAULTS:-${INPUT_DIR}/mysql-skins.cnf}"
 FRAGHUB_DB_NAME="${FRAGHUB_DB_NAME:-fraghub_db}"
+FRAGHUB_SKINS_DB_NAME="${FRAGHUB_SKINS_DB_NAME:-fraghub_skins}"
+FRAGHUB_SKINS_DB_USER="${FRAGHUB_SKINS_DB_USER:-fraghub_skins}"
 
 SQL_SIMPLEADMIN="${SCRIPT_DIR}/sql/plugins-cs2/001_simpleadmin.sql"
 SQL_WEAPONPAINTS="${SCRIPT_DIR}/sql/plugins-cs2/001_weaponpaints.sql"
@@ -40,12 +47,15 @@ fail() {
 
 load_effective_env() {
   [[ -f "$EFFECTIVE_FILE" ]] || fail "Ficheiro efetivo em falta: ${EFFECTIVE_FILE}."
-  # shellcheck disable=SC1090
   set -a
   # shellcheck source=/dev/null
   source "$EFFECTIVE_FILE"
   set +a
   [[ -n "${FRAGHUB_DB_PASSWORD:-}" ]] || fail "FRAGHUB_DB_PASSWORD nao definido."
+}
+
+skins_enabled() {
+  [[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" ]]
 }
 
 mysql_app_exec() {
@@ -66,35 +76,23 @@ require_preconditions() {
   [[ -f "${CS2_PLUGIN_ROOT}/matchzy/.installed" ]] || fail "MatchZy nao detectado."
   command -v mysql >/dev/null 2>&1 || fail "mysql client nao encontrado."
   command -v curl >/dev/null 2>&1 || fail "curl nao encontrado."
-  command -v python3 >/dev/null 2>&1 || fail "python3 e necessario para resolver URLs de releases GitHub."
+  command -v python3 >/dev/null 2>&1 || fail "python3 e necessario para as configs JSON."
   command -v unzip >/dev/null 2>&1 || fail "unzip e necessario para extrair plugins CS2."
+  command -v sha256sum >/dev/null 2>&1 || fail "sha256sum nao encontrado."
 
   local free_mb
   free_mb="$(df -Pm "${FRAGHUB_GAME_ROOT}" | awk 'NR==2 {print $4}')"
   [[ "${free_mb:-0}" =~ ^[0-9]+$ ]] || fail "Nao foi possivel validar espaco em disco."
-  (( free_mb >= 3072 )) || fail "Espaco insuficiente para plugins+demos (${free_mb}MB, minimo: 3072MB)."
-  # Accept 403 (rate-limited but reachable); only fail on timeout/DNS (code 000).
-  local gh_http
-  gh_http="$(curl -sSIL -o /dev/null -w '%{http_code}' --max-time 10 https://api.github.com 2>/dev/null || true)"
-  [[ "${gh_http}" == "000" ]] && fail "Sem conectividade com GitHub releases (timeout/DNS)."
+  ((free_mb >= 3072)) || fail "Espaco insuficiente para plugins+demos (${free_mb}MB, minimo: 3072MB)."
+  if [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" != "1" ]]; then
+    # Accept 403 (rate-limited but reachable); only fail on timeout/DNS (code 000).
+    local gh_http
+    gh_http="$(curl -sSIL -o /dev/null -w '%{http_code}' --max-time 10 https://github.com 2>/dev/null || true)"
+    [[ "${gh_http}" == "000" ]] && fail "Sem conectividade com GitHub releases (timeout/DNS)."
+  fi
   mysql_app_exec "SELECT 1;" >/dev/null || fail "Conexao ao banco via fraghub_app falhou."
   fraghub_lgsm_game_csgo_dir >/dev/null ||
     fail "Diretorio game/csgo do servidor nao encontrado (tentou-se \${LGSM}/\${FRAGHUB_CS2_INSTANCE}/serverfiles/game/csgo e \${LGSM}/serverfiles/game/csgo). Conclua game_bootstrap ou defina FRAGHUB_LGSM_GAME_CSGO_ROOT."
-}
-
-fraghub_gh_auth_header() {
-  [[ -n "${GITHUB_TOKEN:-}" ]] && printf '%s' "Authorization: Bearer ${GITHUB_TOKEN}" || printf ''
-}
-
-latest_tag() {
-  local repo="$1"
-  local tag auth_header curl_args=()
-  auth_header="$(fraghub_gh_auth_header)"
-  [[ -n "$auth_header" ]] && curl_args+=(-H "$auth_header")
-  tag="$(curl -fsSL "${curl_args[@]}" "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null \
-    | sed -nE 's/.*"tag_name":[[:space:]]*"([^"]+)".*/\1/p' | head -n1 || true)"
-  [[ -n "${tag}" ]] || tag="unknown"
-  printf '%s' "$tag"
 }
 
 fraghub_chown_game_tree() {
@@ -103,112 +101,19 @@ fraghub_chown_game_tree() {
   chown -R "${FRAGHUB_INSTALL_USER}:${FRAGHUB_INSTALL_USER}" "$tree" 2>/dev/null || true
 }
 
-# Install a plugin whose ZIP root is `addons/` — copies into game/csgo/addons/
-install_addons_zip_plugin() {
-  local name="$1"
-  local url="$2"
-  local dst="$3"
+install_locked() {
+  local name="$1" dst="$2"
+  fraghub_plugin_install "$name" "$dst" || fail "Falha ao instalar ${name} (ver ${FRAGHUB_PLUGINS_LOCK})."
+}
 
-  [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]] && {
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download de ${name}."
+lock_version() {
+  local entry
+  if [[ "${FRAGHUB_PLUGINS_CHANNEL:-lock}" == "latest" ]]; then
+    printf 'latest'
     return 0
-  }
-
-  local tmp unst
-  tmp="$(mktemp -d)"
-  unst="${tmp}/extract"
-  mkdir -p "$unst"
-  fraghub_log "INFO" "A descarregar ${name}..."
-  curl -fsSL "$url" -o "${tmp}/plugin.zip"
-  unzip -q -o "${tmp}/plugin.zip" -d "$unst"
-  [[ -d "${unst}/addons" ]] || fail "Pacote ${name} invalido: falta addons/ no ZIP."
-  mkdir -p "${dst}/addons"
-  cp -a "${unst}/addons/." "${dst}/addons/"
-  fraghub_chown_game_tree "${dst}/addons/counterstrikesharp"
-  rm -rf "$tmp"
-  fraghub_log "INFO" "${name} instalado em ${dst}/addons/"
-}
-
-fraghub_curl_gh_api() {
-  local url="$1"
-  local auth_header curl_args=()
-  auth_header="$(fraghub_gh_auth_header)"
-  [[ -n "$auth_header" ]] && curl_args+=(-H "$auth_header")
-  curl -fsSL "${curl_args[@]}" "$url"
-}
-
-install_cs2_anybaselib_release() {
-  local url
-  url="$(fraghub_curl_gh_api "https://api.github.com/repos/NickFox007/AnyBaseLibCS2/releases/latest" 2>/dev/null \
-    | sed -nE 's/.*"browser_download_url":[[:space:]]*"([^"]+AnyBaseLib\.zip)".*/\1/p' | head -n1)"
-  [[ -n "$url" ]] || fail "Falha ao obter URL do AnyBaseLibCS2 (GitHub)."
-  local dst
-  dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
-  install_addons_zip_plugin "AnyBaseLibCS2" "$url" "$dst"
-}
-
-install_cs2_playersettings_release() {
-  local url
-  url="$(fraghub_curl_gh_api "https://api.github.com/repos/NickFox007/PlayerSettingsCS2/releases/latest" 2>/dev/null \
-    | sed -nE 's/.*"browser_download_url":[[:space:]]*"([^"]+PlayerSettings\.zip)".*/\1/p' | head -n1)"
-  [[ -n "$url" ]] || fail "Falha ao obter URL do PlayerSettingsCS2 (GitHub)."
-  local dst
-  dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
-  install_addons_zip_plugin "PlayerSettingsCS2" "$url" "$dst"
-}
-
-install_cs2_menumanager_release() {
-  local url
-  url="$(fraghub_curl_gh_api "https://api.github.com/repos/NickFox007/MenuManagerCS2/releases/latest" 2>/dev/null \
-    | sed -nE 's/.*"browser_download_url":[[:space:]]*"([^"]+MenuManager\.zip)".*/\1/p' | head -n1)"
-  [[ -n "$url" ]] || fail "Falha ao obter URL do MenuManagerCS2 (GitHub)."
-  local dst
-  dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
-  install_addons_zip_plugin "MenuManagerCS2" "$url" "$dst"
-}
-
-install_cs2_simpleadmin_release() {
-  [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]] && {
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download do CS2-SimpleAdmin."
-    return 0
-  }
-  local url tmp unst dst
-  url="$(fraghub_github_cs2_simpleadmin_zip_url)" || fail "Falha ao obter URL do release CS2-SimpleAdmin (GitHub)."
-  tmp="$(mktemp -d)"
-  unst="${tmp}/extract"
-  mkdir -p "$unst"
-  fraghub_log "INFO" "A descarregar CS2-SimpleAdmin (GitHub)..."
-  curl -fsSL "$url" -o "${tmp}/cs2-simpleadmin.zip"
-  unzip -q -o "${tmp}/cs2-simpleadmin.zip" -d "$unst"
-  dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
-  [[ -d "${unst}/counterstrikesharp" ]] || fail "Pacote CS2-SimpleAdmin invalido: falta counterstrikesharp/ no ZIP."
-  mkdir -p "${dst}/addons"
-  cp -a "${unst}/counterstrikesharp/." "${dst}/addons/counterstrikesharp/"
-  fraghub_chown_game_tree "${dst}/addons/counterstrikesharp"
-  rm -rf "$tmp"
-  fraghub_log "INFO" "CS2-SimpleAdmin extraido para ${dst}/addons/counterstrikesharp/"
-}
-
-install_cs2_weaponpaints_release() {
-  [[ "${FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD:-0}" == "1" ]] && {
-    fraghub_log "WARN" "FRAGHUB_CS2_SKIP_GITHUB_DOWNLOAD=1: a saltar download do WeaponPaints."
-    return 0
-  }
-  local url tmp unst dst
-  url="$(fraghub_github_weaponpaints_zip_url)" || fail "Falha ao obter URL do release WeaponPaints (GitHub)."
-  tmp="$(mktemp -d)"
-  unst="${tmp}/extract"
-  mkdir -p "$unst"
-  fraghub_log "INFO" "A descarregar WeaponPaints (GitHub)..."
-  curl -fsSL "$url" -o "${tmp}/weaponpaints.zip"
-  unzip -q -o "${tmp}/weaponpaints.zip" -d "$unst"
-  dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
-  [[ -d "${unst}/WeaponPaints" ]] || fail "Pacote WeaponPaints invalido: falta WeaponPaints/ no ZIP."
-  mkdir -p "${dst}/addons/counterstrikesharp/plugins/WeaponPaints"
-  cp -a "${unst}/WeaponPaints/." "${dst}/addons/counterstrikesharp/plugins/WeaponPaints/"
-  fraghub_chown_game_tree "${dst}/addons/counterstrikesharp/plugins/WeaponPaints"
-  rm -rf "$tmp"
-  fraghub_log "INFO" "WeaponPaints extraido para ${dst}/addons/counterstrikesharp/plugins/WeaponPaints/"
+  fi
+  entry="$(fraghub_lock_entry "$1")" || entry="unknown"
+  printf '%s' "${entry%% *}"
 }
 
 write_config_if_missing() {
@@ -241,6 +146,63 @@ ensure_schema_migration() {
   mysql_app_exec "INSERT INTO schema_migrations (version, applied_at, description) VALUES ('${version}', NOW(), '${description}');"
 }
 
+# Banco proprio para o WeaponPaints: o usuario fraghub_skins nao enxerga as tabelas da API.
+provision_skins_db() {
+  [[ -n "${FRAGHUB_SKINS_DB_PASSWORD:-}" ]] || fail "FRAGHUB_SKINS_DB_PASSWORD nao definido (rode secrets.sh de novo)."
+  command -v sudo >/dev/null 2>&1 || fail "sudo necessario para criar o banco ${FRAGHUB_SKINS_DB_NAME}."
+  fraghub_sudo_noninteractive_ok || fail "sudo sem password nao disponivel para criar o banco de skins."
+  local root=(sudo mysql --protocol=socket --batch --skip-column-names -e)
+  local who="'${FRAGHUB_SKINS_DB_USER}'@'127.0.0.1'"
+  "${root[@]}" "CREATE DATABASE IF NOT EXISTS \`${FRAGHUB_SKINS_DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
+  "${root[@]}" "CREATE USER IF NOT EXISTS ${who} IDENTIFIED BY '${FRAGHUB_SKINS_DB_PASSWORD}';"
+  "${root[@]}" "ALTER USER ${who} IDENTIFIED BY '${FRAGHUB_SKINS_DB_PASSWORD}';"
+  "${root[@]}" "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, ALTER ON \`${FRAGHUB_SKINS_DB_NAME}\`.* TO ${who};"
+  "${root[@]}" "FLUSH PRIVILEGES;"
+  (
+    umask 077
+    printf '[client]\nhost=127.0.0.1\nuser=%s\npassword=%s\n' "$FRAGHUB_SKINS_DB_USER" "$FRAGHUB_SKINS_DB_PASSWORD" >"$FRAGHUB_DB_SKINS_DEFAULTS"
+  )
+  # O SQL so tem CREATE TABLE IF NOT EXISTS: pode rodar de novo.
+  mysql --defaults-extra-file="$FRAGHUB_DB_SKINS_DEFAULTS" "$FRAGHUB_SKINS_DB_NAME" <"$SQL_WEAPONPAINTS" ||
+    fail "Falha ao aplicar ${SQL_WEAPONPAINTS} em ${FRAGHUB_SKINS_DB_NAME}."
+  fraghub_log "INFO" "Banco ${FRAGHUB_SKINS_DB_NAME} pronto (usuario ${FRAGHUB_SKINS_DB_USER})."
+}
+
+write_weaponpaints_config() {
+  local path="$1"
+  mkdir -p "$(dirname "$path")"
+  (
+    umask 077
+    WP_PW="$FRAGHUB_SKINS_DB_PASSWORD" WP_DB="$FRAGHUB_SKINS_DB_NAME" WP_USER="$FRAGHUB_SKINS_DB_USER" python3 -c '
+import json, os
+print(json.dumps({
+    "ConfigVersion": 10,
+    "SkinsLanguage": "pt-BR",
+    "DatabaseHost": "127.0.0.1",
+    "DatabasePort": 3306,
+    "DatabaseUser": os.environ["WP_USER"],
+    "DatabasePassword": os.environ["WP_PW"],
+    "DatabaseName": os.environ["WP_DB"],
+    "CmdRefreshCooldownSeconds": 3,
+    "Website": "",
+    "MenuType": "selectable",
+}, indent=2))' >"$path"
+  )
+  chmod 600 "$path"
+}
+
+# Sem skins: o WeaponPaints de uma instalacao anterior vai para plugins/disabled (a CSS ignora essa pasta).
+disable_weaponpaints() {
+  local css="$1"
+  local wp="${css}/plugins/WeaponPaints" off="${css}/plugins/disabled/WeaponPaints"
+  [[ -d "$wp" ]] || return 0
+  mkdir -p "${css}/plugins/disabled"
+  # A copia em disabled/ e so o conteudo do pacote; pode ser trocada.
+  if [[ -d "$off" ]]; then rm -r -- "$off"; fi
+  mv "$wp" "$off"
+  fraghub_log "INFO" "Skins desligadas: WeaponPaints movido para plugins/disabled."
+}
+
 # WeaponPaints requer que o seu weaponpaints.json exista em gamedata/ E que as
 # suas assinaturas estejam mergeadas no gamedata.json principal (CSS <v300 nao
 # carrega gamedata de plugins automaticamente).
@@ -248,16 +210,23 @@ configure_weaponpaints_gamedata() {
   local dst="$1"
   local gamedata_dir="${dst}/addons/counterstrikesharp/gamedata"
   local gamedata_json="${gamedata_dir}/gamedata.json"
+  # build-484+ ja traz addons/counterstrikesharp/gamedata/weaponpaints.json; builds antigos traziam dentro do plugin.
   local wp_gamedata="${dst}/addons/counterstrikesharp/plugins/WeaponPaints/gamedata/weaponpaints.json"
-
-  [[ -f "$wp_gamedata" ]] || { fraghub_log "WARN" "weaponpaints.json nao encontrado no plugin; a saltar."; return 0; }
-
-  # Copia o ficheiro standalone para gamedata/ (necessario para CSS carregar)
-  cp -f "$wp_gamedata" "${gamedata_dir}/weaponpaints.json"
-  fraghub_log "INFO" "weaponpaints.json copiado para ${gamedata_dir}/."
+  if [[ -f "$wp_gamedata" ]]; then
+    mkdir -p "$gamedata_dir"
+    cp -f "$wp_gamedata" "${gamedata_dir}/weaponpaints.json"
+  fi
+  wp_gamedata="${gamedata_dir}/weaponpaints.json"
+  [[ -f "$wp_gamedata" ]] || {
+    fraghub_log "WARN" "weaponpaints.json nao encontrado no pacote; a saltar."
+    return 0
+  }
 
   # Merge das assinaturas no gamedata.json principal
-  [[ -f "$gamedata_json" ]] || { fraghub_log "WARN" "gamedata.json nao encontrado; a saltar merge."; return 0; }
+  [[ -f "$gamedata_json" ]] || {
+    fraghub_log "WARN" "gamedata.json nao encontrado; a saltar merge."
+    return 0
+  }
   python3 - "$gamedata_json" "$wp_gamedata" <<'PYEOF'
 import json, sys, shutil
 gamedata_path, wp_path = sys.argv[1], sys.argv[2]
@@ -276,30 +245,6 @@ else:
     print("[WeaponPaints] gamedata.json ja estava atualizado.")
 PYEOF
   fraghub_log "INFO" "Merge gamedata WeaponPaints concluido."
-}
-
-# WeaponPaints usa APIs internas do CS2 (knife apply, gloves) que requerem
-# FollowCS2ServerGuidelines=false — sem isto os comandos nao funcionam.
-configure_css_core() {
-  local dst="$1"
-  local core_json="${dst}/addons/counterstrikesharp/configs/core.json"
-
-  [[ -f "$core_json" ]] || { fraghub_log "WARN" "core.json nao encontrado; a saltar configuracao."; return 0; }
-
-  python3 - "$core_json" <<'PYEOF'
-import json, sys
-path = sys.argv[1]
-with open(path) as f:
-    d = json.load(f)
-if not d.get("FollowCS2ServerGuidelines") == False:
-    d["FollowCS2ServerGuidelines"] = False
-    with open(path, "w") as f:
-        json.dump(d, f, indent=4)
-    print(f"[CSS] FollowCS2ServerGuidelines definido como false em {path}")
-else:
-    print(f"[CSS] FollowCS2ServerGuidelines ja era false.")
-PYEOF
-  fraghub_log "INFO" "CSS core.json configurado."
 }
 
 configure_demo_recorder() {
@@ -327,25 +272,34 @@ EOF
 }
 
 write_manifest() {
-  local sa_version="$1"
-  local wp_version="$2"
-  local anybaselib_version="$3"
-  local playersettings_version="$4"
-  local menumanager_version="$5"
+  local name entries=()
+  local names=(simpleadmin)
+  if skins_enabled; then names+=(anybaselib playersettings menumanager weaponpaints); fi
+  for name in "${names[@]}"; do
+    entries+=("{\"name\":\"${name}\",\"version\":\"$(lock_version "$name")\"}")
+  done
   mkdir -p "$(dirname "$FRAGHUB_CS2_MANIFEST")"
+  local joined
+  joined="$(
+    IFS=,
+    printf '%s' "${entries[*]}"
+  )"
   cat >"$FRAGHUB_CS2_MANIFEST" <<EOF
 {
   "generated_at": "$(date -Iseconds)",
-  "plugins": [
-    {"name":"AnyBaseLibCS2","version":"${anybaselib_version}"},
-    {"name":"PlayerSettingsCS2","version":"${playersettings_version}"},
-    {"name":"MenuManagerCS2","version":"${menumanager_version}"},
-    {"name":"CS2-SimpleAdmin","version":"${sa_version}","schema":"plgcs2_simpleadmin_001"},
-    {"name":"WeaponPaints","version":"${wp_version}","schema":"plgcs2_weaponpaints_001"}
-  ]
+  "skins": ${FRAGHUB_ENABLE_SKINS:-0},
+  "plugins": [${joined}]
 }
 EOF
   chmod 600 "$FRAGHUB_CS2_MANIFEST"
+}
+
+follow_guidelines_is() {
+  python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+sys.exit(0 if d.get("FollowCS2ServerGuidelines") is (sys.argv[2] == "true") else 1)
+' "$1" "$2"
 }
 
 verify_installation() {
@@ -354,6 +308,23 @@ verify_installation() {
   local css="${dst}/addons/counterstrikesharp"
   local core_json="${css}/configs/core.json"
 
+  [[ -f "${css}/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.dll" ]] ||
+    fail "CS2-SimpleAdmin.dll ausente em plugins/CS2-SimpleAdmin/."
+  [[ -f "${css}/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json" ]] ||
+    fail "Config CS2-SimpleAdmin ausente."
+  [[ -d "$FRAGHUB_DEMOS_CS2_DIR" ]] || fail "Diretorio de demos ausente."
+  [[ -f "$FRAGHUB_CS2_MANIFEST" ]] || fail "Manifesto CS2 ausente."
+
+  local count
+  count="$(mysql_app_exec "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${FRAGHUB_DB_NAME}' AND table_name IN ('sa_admins','sa_bans');")"
+  [[ "$count" == "2" ]] || fail "Tabelas do CS2-SimpleAdmin incompletas (esperadas: sa_admins, sa_bans)."
+
+  if ! skins_enabled; then
+    [[ ! -d "${css}/plugins/WeaponPaints" ]] || fail "Skins desligadas, mas WeaponPaints continua em plugins/."
+    follow_guidelines_is "$core_json" true || fail "Skins desligadas, mas FollowCS2ServerGuidelines nao e true em core.json."
+    return 0
+  fi
+
   # Dependencias do WeaponPaints
   [[ -f "${css}/shared/AnyBaseLib/AnyBaseLib.dll" ]] ||
     fail "AnyBaseLib.dll ausente em shared/AnyBaseLib/."
@@ -361,72 +332,30 @@ verify_installation() {
     fail "PlayerSettings.dll ausente em plugins/PlayerSettings/."
   [[ -f "${css}/plugins/MenuManagerCore/MenuManagerCore.dll" ]] ||
     fail "MenuManagerCore.dll ausente em plugins/MenuManagerCore/."
-
-  # Plugins principais
-  [[ -f "${css}/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.dll" ]] ||
-    fail "CS2-SimpleAdmin.dll ausente em plugins/CS2-SimpleAdmin/."
   [[ -f "${css}/plugins/WeaponPaints/WeaponPaints.dll" ]] ||
     fail "WeaponPaints.dll ausente em plugins/WeaponPaints/."
-
-  # Configs
-  [[ -f "${css}/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json" ]] ||
-    fail "Config CS2-SimpleAdmin ausente."
   [[ -f "${css}/configs/plugins/WeaponPaints/WeaponPaints.json" ]] ||
     fail "Config WeaponPaints ausente."
-
-  # Gamedata
   [[ -f "${css}/gamedata/weaponpaints.json" ]] ||
     fail "weaponpaints.json ausente em gamedata/."
-  python3 -c "
-import json, sys
-d = json.load(open(sys.argv[1]))
-sys.exit(0 if 'CAttributeList_SetOrAddAttributeValueByName' in d else 1)
-" "${css}/gamedata/gamedata.json" ||
-    fail "Assinatura CAttributeList_SetOrAddAttributeValueByName ausente em gamedata.json."
+  follow_guidelines_is "$core_json" false || fail "Skins ligadas, mas FollowCS2ServerGuidelines nao e false em core.json."
 
-  # CSS core (algumas versoes nao materializam core.json por defeito)
-  if [[ -f "$core_json" ]]; then
-    python3 -c "
-import json, sys
-d = json.load(open(sys.argv[1]))
-sys.exit(0 if d.get('FollowCS2ServerGuidelines') == False else 1)
-" "$core_json" ||
-      fail "FollowCS2ServerGuidelines nao esta definido como false em core.json."
-  else
-    fraghub_log "WARN" "core.json ausente em ${core_json}; verificação de FollowCS2ServerGuidelines ignorada."
-  fi
-
-  # Infra
-  [[ -d "$FRAGHUB_DEMOS_CS2_DIR" ]] || fail "Diretorio de demos ausente."
-  [[ -f "$FRAGHUB_CS2_MANIFEST" ]] || fail "Manifesto CS2 ausente."
-
-  # Tabelas DB
-  local count
-  count="$(mysql_app_exec "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${FRAGHUB_DB_NAME}' AND table_name IN ('sa_admins','sa_bans','wp_player_skins','wp_player_knife','wp_player_gloves','wp_player_agents','wp_player_music','wp_player_pins');")"
-  [[ "$count" == "8" ]] || fail "Tabelas dos plugins CS2 incompletas (esperadas 8: sa_admins, sa_bans, wp_player_skins, wp_player_knife, wp_player_gloves, wp_player_agents, wp_player_music, wp_player_pins)."
+  count="$(mysql --defaults-extra-file="$FRAGHUB_DB_SKINS_DEFAULTS" --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${FRAGHUB_SKINS_DB_NAME}' AND table_name IN ('wp_player_skins','wp_player_knife','wp_player_gloves','wp_player_agents','wp_player_music','wp_player_pins');")"
+  [[ "$count" == "6" ]] || fail "Tabelas do WeaponPaints incompletas em ${FRAGHUB_SKINS_DB_NAME} (esperadas 6)."
 }
 
 run_plugins_extended_cs2() {
   load_effective_env
   require_preconditions
-  fraghub_log "INFO" "Iniciando plugins estendidos CS2."
+  fraghub_log "INFO" "Iniciando plugins estendidos CS2 (skins: ${FRAGHUB_ENABLE_SKINS:-0})."
 
-  local sa_version wp_version anybaselib_version playersettings_version menumanager_version dst
-  anybaselib_version="$(latest_tag "NickFox007/AnyBaseLibCS2")"
-  playersettings_version="$(latest_tag "NickFox007/PlayerSettingsCS2")"
-  menumanager_version="$(latest_tag "NickFox007/MenuManagerCS2")"
-  sa_version="$(latest_tag "daffyyyy/CS2-SimpleAdmin")"
-  wp_version="$(latest_tag "Nereziel/cs2-WeaponPaints")"
+  local dst css
   dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
-
-  # Dependencias do WeaponPaints (ordem obrigatoria: AnyBaseLib -> PlayerSettings -> MenuManager)
-  install_cs2_anybaselib_release
-  install_cs2_playersettings_release
-  install_cs2_menumanager_release
+  css="${dst}/addons/counterstrikesharp"
 
   # CS2-SimpleAdmin
-  install_cs2_simpleadmin_release
-  write_config_if_missing "${dst}/addons/counterstrikesharp/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json" "{
+  install_locked simpleadmin "$dst"
+  write_config_if_missing "${css}/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json" "{
   \"host\": \"127.0.0.1\",
   \"database\": \"${FRAGHUB_DB_NAME}\",
   \"username\": \"fraghub_app\",
@@ -434,32 +363,26 @@ run_plugins_extended_cs2() {
 }"
   ensure_schema_migration "plgcs2_simpleadmin_001" "cs2 simpleadmin schema" "$SQL_SIMPLEADMIN"
 
-  # WeaponPaints
-  install_cs2_weaponpaints_release
-  write_config_if_missing "${dst}/addons/counterstrikesharp/configs/plugins/WeaponPaints/WeaponPaints.json" "{
-  \"DatabaseHost\": \"127.0.0.1\",
-  \"DatabasePort\": 3306,
-  \"DatabaseUser\": \"fraghub_app\",
-  \"DatabasePassword\": \"${FRAGHUB_DB_PASSWORD}\",
-  \"DatabaseName\": \"${FRAGHUB_DB_NAME}\",
-  \"Website\": \"\",
-  \"KnifeEnabled\": true,
-  \"GloveEnabled\": true,
-  \"AgentEnabled\": true,
-  \"MusicEnabled\": true,
-  \"PinsEnabled\": true,
-  \"StickerInfo\": true,
-  \"KeyChainInfo\": true,
-  \"StatTrak\": true,
-  \"CmdRefreshCooldownSeconds\": 5
-}"
-  ensure_schema_migration "plgcs2_weaponpaints_001" "cs2 weaponpaints schema" "$SQL_WEAPONPAINTS"
-  configure_weaponpaints_gamedata "$dst"
-  configure_css_core "$dst"
+  if skins_enabled; then
+    fraghub_log "WARN" "Skins LIGADAS (FRAGHUB_ENABLE_SKINS=1): WeaponPaints viola as diretrizes da Valve e arrisca ban do GSLT."
+    # Dependencias do WeaponPaints (ordem obrigatoria: AnyBaseLib -> PlayerSettings -> MenuManager)
+    install_locked anybaselib "$dst"
+    install_locked playersettings "$dst"
+    install_locked menumanager "$dst"
+    install_locked weaponpaints "$dst"
+    provision_skins_db
+    write_weaponpaints_config "${css}/configs/plugins/WeaponPaints/WeaponPaints.json"
+    configure_weaponpaints_gamedata "$dst"
+    # WeaponPaints usa APIs internas do CS2 (knife, gloves) que so funcionam sem a trava da Valve.
+    fraghub_set_follow_guidelines "$css" false || fail "Falha ao gravar FollowCS2ServerGuidelines=false."
+  else
+    disable_weaponpaints "$css"
+    fraghub_set_follow_guidelines "$css" true || fail "Falha ao gravar FollowCS2ServerGuidelines=true."
+  fi
 
   configure_demo_recorder
-  write_manifest "$sa_version" "$wp_version" "$anybaselib_version" "$playersettings_version" "$menumanager_version"
-  fraghub_chown_game_tree "${dst}/addons/counterstrikesharp"
+  write_manifest
+  fraghub_chown_game_tree "$css"
   verify_installation
 
   mkdir -p "$INPUT_DIR"

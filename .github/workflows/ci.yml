@@ -81,7 +81,7 @@ jobs:
       - name: Install BATS
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y bats
+          sudo apt-get install -y bats zip unzip
 
       - name: Run BATS tests
         run: |

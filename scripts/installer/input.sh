@@ -51,6 +51,72 @@ is_valid_optional_domain() {
   [[ "$d" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$ ]]
 }
 
+# GSLT: token de 32 caracteres hex gerado em https://steamcommunity.com/dev/managegameservers (app 730).
+is_valid_optional_gslt() {
+  local g="$1"
+  is_blank "$g" && return 0
+  [[ "$g" =~ ^[A-Za-z0-9]{16,64}$ ]]
+}
+
+# Senha que vai entre aspas no .cfg do servidor: sem espaco, aspas, ponto e virgula ou barra invertida.
+is_valid_cfg_password() {
+  local re='^[^[:space:]";\\]+$'
+  [[ "$1" =~ $re ]]
+}
+
+is_flag() {
+  [[ "$1" == "0" || "$1" == "1" ]]
+}
+
+# Pergunta s/N. Devolve 1 ou 0 no stdout.
+ask_yes_no() {
+  local prompt="$1" default="$2" answer
+  while true; do
+    printf '%s ' "$prompt" >&2
+    read -r answer
+    answer="${answer:-$default}"
+    case "${answer,,}" in
+      s | sim | y | yes) printf '1'; return 0 ;;
+      n | nao | não | no) printf '0'; return 0 ;;
+    esac
+    echo "Responda s ou n." >&2
+  done
+}
+
+collect_game_inputs() {
+  local game_default=n
+  [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]] && game_default=s
+  FRAGHUB_ENABLE_GAME_STACK="$(ask_yes_no "Instalar o servidor de jogo CS2 (LinuxGSM + MatchZy, ~60 GB)? [Enter = ${game_default}]" "$game_default")"
+  if [[ "$FRAGHUB_ENABLE_GAME_STACK" != "1" ]]; then
+    FRAGHUB_GSLT="" FRAGHUB_SERVER_PASSWORD="" FRAGHUB_ENABLE_SKINS=0 FRAGHUB_ENABLE_CSGO=0
+    return 0
+  fi
+
+  while true; do
+    printf 'GSLT do CS2 (app 730; Enter para pular, mas sem ele ninguem de fora conecta): '
+    read -rs FRAGHUB_GSLT
+    echo
+    is_valid_optional_gslt "$FRAGHUB_GSLT" && break
+    echo "GSLT invalido: so letras e numeros (16 a 64)."
+  done
+
+  while true; do
+    printf 'Senha para entrar no servidor (sv_password; Enter para gerar automaticamente): '
+    read -rs FRAGHUB_SERVER_PASSWORD
+    echo
+    is_blank "$FRAGHUB_SERVER_PASSWORD" && break
+    if min_len "$FRAGHUB_SERVER_PASSWORD" 4 && is_valid_cfg_password "$FRAGHUB_SERVER_PASSWORD"; then break; fi
+    echo "Senha: minimo 4 caracteres, sem espaco, aspas, ponto e virgula ou barra invertida."
+  done
+
+  echo ""
+  echo "AVISO: skins (WeaponPaints) dao itens que o jogador nao tem. Isso viola as diretrizes"
+  echo "da Valve para servidores e pode fazer o GSLT (e a conta Steam dona dele) ser banido."
+  echo "Use so com GSLT de conta descartavel, servidor privado com senha."
+  FRAGHUB_ENABLE_SKINS="$(ask_yes_no 'Ligar skins (WeaponPaints)? [s/N]' n)"
+  FRAGHUB_ENABLE_CSGO="$(ask_yes_no 'Instalar tambem o CS:GO legado (mais ~30 GB)? [s/N]' n)"
+}
+
 is_valid_discord_webhook() {
   local u="$1"
   is_blank "$u" && return 0
@@ -97,6 +163,11 @@ write_input_file() {
     printf 'export FRAGHUB_DISCORD_WEBHOOK=%q\n' "$discord"
     printf 'export FRAGHUB_GOOGLE_CLIENT_ID=%q\n' "$google_id"
     printf 'export FRAGHUB_GOOGLE_CLIENT_SECRET=%q\n' "$google_secret"
+    printf 'export FRAGHUB_ENABLE_GAME_STACK=%q\n' "${FRAGHUB_ENABLE_GAME_STACK:-0}"
+    printf 'export FRAGHUB_GSLT=%q\n' "${FRAGHUB_GSLT:-}"
+    printf 'export FRAGHUB_SERVER_PASSWORD=%q\n' "${FRAGHUB_SERVER_PASSWORD:-}"
+    printf 'export FRAGHUB_ENABLE_SKINS=%q\n' "${FRAGHUB_ENABLE_SKINS:-0}"
+    printf 'export FRAGHUB_ENABLE_CSGO=%q\n' "${FRAGHUB_ENABLE_CSGO:-0}"
   } >"$INPUT_FILE"
   chmod 600 "$INPUT_FILE"
   log "INFO" "Input salvo em ${INPUT_FILE} (permissoes 600)."
@@ -143,8 +214,8 @@ collect_inputs() {
     printf 'Senha RCON (Enter para gerar automaticamente depois): '
     read -rs rcon_pass
     echo
-    if ! is_blank "$rcon_pass" && ! min_len "$rcon_pass" 8; then
-      echo "Senha deve ter no minimo 8 caracteres ou ficar vazia para geracao automatica."
+    if ! is_blank "$rcon_pass" && { ! min_len "$rcon_pass" 8 || ! is_valid_cfg_password "$rcon_pass"; }; then
+      echo "Senha: minimo 8 caracteres, sem espaco, aspas, ponto e virgula ou barra invertida (ou vazia para gerar)."
       continue
     fi
     break
@@ -211,6 +282,8 @@ collect_inputs() {
     break
   done
 
+  collect_game_inputs
+
   write_input_file "$hostname" "$steam_key" "$db_pass" "$rcon_pass" "$admin_email" "$admin_pass" "$domain" "$discord" "$google_id" "$google_secret"
 
   echo ""
@@ -226,6 +299,13 @@ collect_inputs() {
     echo "    Senha RCON:         (sera gerada automaticamente)"
   else
     echo "    Senha RCON:         $(mask_secret "$rcon_pass")"
+  fi
+  echo "    Servidor de jogo:   $([[ "$FRAGHUB_ENABLE_GAME_STACK" == "1" ]] && echo sim || echo nao)"
+  if [[ "$FRAGHUB_ENABLE_GAME_STACK" == "1" ]]; then
+    echo "    GSLT:               $(mask_secret "$FRAGHUB_GSLT")"
+    echo "    Senha do servidor:  $(is_blank "$FRAGHUB_SERVER_PASSWORD" && echo '(sera gerada automaticamente)' || echo '****')"
+    echo "    Skins:              $([[ "$FRAGHUB_ENABLE_SKINS" == "1" ]] && echo 'LIGADAS (risco de ban do GSLT)' || echo desligadas)"
+    echo "    CS:GO legado:       $([[ "$FRAGHUB_ENABLE_CSGO" == "1" ]] && echo sim || echo nao)"
   fi
   echo "    Admin email:        ${admin_email}"
   echo "    Admin senha:        ****"
@@ -274,6 +354,32 @@ validate_non_interactive() {
   if ! is_valid_discord_webhook "${FRAGHUB_DISCORD_WEBHOOK:-}"; then
     log "ERROR" "FRAGHUB_DISCORD_WEBHOOK invalido: '${FRAGHUB_DISCORD_WEBHOOK:-}'."
     ok=0
+  fi
+
+  local flag
+  for flag in FRAGHUB_ENABLE_GAME_STACK FRAGHUB_ENABLE_SKINS FRAGHUB_ENABLE_CSGO; do
+    if ! is_flag "${!flag:-0}"; then
+      log "ERROR" "${flag} deve ser 0 ou 1."
+      ok=0
+    fi
+  done
+  if ! is_valid_optional_gslt "${FRAGHUB_GSLT:-}"; then
+    log "ERROR" "FRAGHUB_GSLT invalido: so letras e numeros (16 a 64)."
+    ok=0
+  fi
+  if ! is_blank "${FRAGHUB_SERVER_PASSWORD:-}" && ! is_valid_cfg_password "${FRAGHUB_SERVER_PASSWORD}"; then
+    log "ERROR" "FRAGHUB_SERVER_PASSWORD: sem espaco, aspas, ponto e virgula ou barra invertida."
+    ok=0
+  fi
+  if ! is_blank "${FRAGHUB_RCON_PASSWORD:-}" && ! is_valid_cfg_password "${FRAGHUB_RCON_PASSWORD}"; then
+    log "ERROR" "FRAGHUB_RCON_PASSWORD: sem espaco, aspas, ponto e virgula ou barra invertida."
+    ok=0
+  fi
+  if [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]] && is_blank "${FRAGHUB_GSLT:-}"; then
+    log "WARN" "FRAGHUB_GSLT vazio: o servidor sobe, mas jogadores de fora da rede nao conseguem entrar."
+  fi
+  if [[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" ]]; then
+    log "WARN" "FRAGHUB_ENABLE_SKINS=1: WeaponPaints viola as diretrizes da Valve e arrisca ban do GSLT."
   fi
 
   [[ "$ok" == "1" ]] || fail "Validacao no modo nao-interativo falhou. Corrija as variaveis acima."

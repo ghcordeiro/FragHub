@@ -114,7 +114,7 @@ run_bootstrap() {
   sudo ufw allow OpenSSH 2>/dev/null || sudo ufw allow 22/tcp
   sudo ufw allow 80/tcp
   sudo ufw allow 443/tcp
-  sudo ufw allow 27015/tcp
+  # 27015/tcp e RCON: fica fechado para a internet (use tunel SSH).
   sudo ufw allow 27015/udp
   sudo ufw allow 27005/udp
   sudo ufw allow 27020/udp 2>/dev/null || true

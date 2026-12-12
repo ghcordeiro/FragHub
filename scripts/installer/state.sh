@@ -108,7 +108,9 @@ fraghub_state_verify_game_precheck() {
 fraghub_state_verify_game_bootstrap() {
   [[ -f "$GAME_BOOTSTRAP_MARKER" ]] || return 1
   [[ -f "${FRAGHUB_GAME_ROOT:-${HOME}/fraghub/games}/cs2/instance.env" ]] || return 1
-  [[ -f "${FRAGHUB_GAME_ROOT:-${HOME}/fraghub/games}/csgo/instance.env" ]] || return 1
+  if [[ "${FRAGHUB_ENABLE_CSGO:-0}" == "1" ]]; then
+    [[ -f "${FRAGHUB_GAME_ROOT:-${HOME}/fraghub/games}/csgo/instance.env" ]] || return 1
+  fi
   return 0
 }
 
@@ -136,7 +138,11 @@ fraghub_state_verify_plugins_extended_cs2() {
   local g
   g="$(fraghub_lgsm_game_csgo_dir)" || return 1
   [[ -f "${g}/addons/counterstrikesharp/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.dll" ]] || return 1
-  [[ -f "${g}/addons/counterstrikesharp/plugins/WeaponPaints/WeaponPaints.dll" ]] || return 1
+  if [[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" ]]; then
+    [[ -f "${g}/addons/counterstrikesharp/plugins/WeaponPaints/WeaponPaints.dll" ]] || return 1
+  else
+    [[ ! -d "${g}/addons/counterstrikesharp/plugins/WeaponPaints" ]] || return 1
+  fi
   return 0
 }
 
@@ -151,7 +157,9 @@ fraghub_state_verify_plugins_extended_csgo() {
 fraghub_state_verify_game_services() {
   [[ -f "$GAME_SERVICES_MARKER" ]] || return 1
   [[ -f "/etc/systemd/system/fraghub-cs2.service" ]] || return 1
-  [[ -f "/etc/systemd/system/fraghub-csgo.service" ]] || return 1
+  if [[ "${FRAGHUB_ENABLE_CSGO:-0}" == "1" ]]; then
+    [[ -f "/etc/systemd/system/fraghub-csgo.service" ]] || return 1
+  fi
   return 0
 }
 

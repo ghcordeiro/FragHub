@@ -110,3 +110,23 @@ for a in data.get('assets', []):
 sys.exit(1)
 PYEOF
 }
+
+# URL do asset com nome exato no último release de um repo (usado pelo canal "latest").
+fraghub_github_named_asset_url() {
+  FRAGHUB_GH_REPO="$1" FRAGHUB_GH_ASSET="$2" _fraghub_python_gh_fetch - <<'PYEOF'
+import json, sys, os, urllib.request
+token = os.environ.get('FRAGHUB_GH_TOKEN', '')
+headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'fraghub-installer'}
+if token:
+    headers['Authorization'] = f'Bearer {token}'
+url = f"https://api.github.com/repos/{os.environ['FRAGHUB_GH_REPO']}/releases/latest"
+req = urllib.request.Request(url, headers=headers)
+with urllib.request.urlopen(req, timeout=60) as r:
+    data = json.load(r)
+for a in data.get('assets', []):
+    if a.get('name') == os.environ['FRAGHUB_GH_ASSET']:
+        print(a['browser_download_url'])
+        sys.exit(0)
+sys.exit(1)
+PYEOF
+}

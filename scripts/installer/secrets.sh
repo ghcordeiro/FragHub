@@ -66,8 +66,41 @@ write_effective_env() {
     printf 'export FRAGHUB_DISCORD_WEBHOOK=%q\n' "$discord"
     printf 'export FRAGHUB_GOOGLE_CLIENT_ID=%q\n' "$google_id"
     printf 'export FRAGHUB_GOOGLE_CLIENT_SECRET=%q\n' "$google_secret"
+    printf 'export FRAGHUB_ENABLE_GAME_STACK=%q\n' "${FRAGHUB_ENABLE_GAME_STACK:-0}"
+    printf 'export FRAGHUB_ENABLE_SKINS=%q\n' "${FRAGHUB_ENABLE_SKINS:-0}"
+    printf 'export FRAGHUB_ENABLE_CSGO=%q\n' "${FRAGHUB_ENABLE_CSGO:-0}"
+    printf 'export FRAGHUB_GSLT=%q\n' "${FRAGHUB_GSLT:-}"
+    printf 'export FRAGHUB_SERVER_PASSWORD=%q\n' "${FRAGHUB_SERVER_PASSWORD:-}"
+    printf 'export FRAGHUB_WEBHOOK_SECRET=%q\n' "${FRAGHUB_WEBHOOK_SECRET:-}"
+    printf 'export FRAGHUB_SKINS_DB_PASSWORD=%q\n' "${FRAGHUB_SKINS_DB_PASSWORD:-}"
   } >"$EFFECTIVE_FILE"
   chmod 600 "$EFFECTIVE_FILE"
+}
+
+# Valor ja gravado no effective.env de uma execucao anterior (vazio se nao houver).
+previous_effective() {
+  [[ -f "$EFFECTIVE_FILE" ]] || return 0
+  # shellcheck disable=SC1090
+  (source "$EFFECTIVE_FILE" && printf '%s' "${!1:-}")
+}
+
+# Usa o valor do input; se vazio, reaproveita o gerado antes; se ainda vazio, gera.
+# Assim rodar o installer de novo nao troca senhas que ja estao em uso (banco, RCON, webhook).
+ensure_secret() {
+  local var="$1" len="$2"
+  if ! is_blank "${!var:-}"; then
+    fraghub_log "INFO" "${var} fornecida pelo usuario (valor nao registrado)."
+    return 0
+  fi
+  local prev
+  prev="$(previous_effective "$var")"
+  if ! is_blank "$prev"; then
+    printf -v "$var" '%s' "$prev"
+    fraghub_log "INFO" "${var} reaproveitada da execucao anterior (valor nao registrado)."
+    return 0
+  fi
+  printf -v "$var" '%s' "$(fraghub_generate_password "$len")"
+  fraghub_log "INFO" "${var} ausente: gerada automaticamente (valor nao registrado)."
 }
 
 apply_secrets() {
@@ -75,18 +108,15 @@ apply_secrets() {
 
   load_input
 
-  if is_blank "${FRAGHUB_DB_PASSWORD:-}"; then
-    FRAGHUB_DB_PASSWORD="$(fraghub_generate_password 24)"
-    fraghub_log "INFO" "FRAGHUB_DB_PASSWORD ausente: gerada automaticamente (valor nao registrado)."
-  else
-    fraghub_log "INFO" "FRAGHUB_DB_PASSWORD fornecida pelo usuario (valor nao registrado)."
-  fi
-
-  if is_blank "${FRAGHUB_RCON_PASSWORD:-}"; then
-    FRAGHUB_RCON_PASSWORD="$(fraghub_generate_password 24)"
-    fraghub_log "INFO" "FRAGHUB_RCON_PASSWORD ausente: gerada automaticamente (valor nao registrado)."
-  else
-    fraghub_log "INFO" "FRAGHUB_RCON_PASSWORD fornecida pelo usuario (valor nao registrado)."
+  ensure_secret FRAGHUB_DB_PASSWORD 24
+  ensure_secret FRAGHUB_RCON_PASSWORD 24
+  # Segredo do webhook MatchZy -> API: o api-setup.sh grava o mesmo valor em WEBHOOK_SECRET.
+  ensure_secret FRAGHUB_WEBHOOK_SECRET 48
+  if [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]]; then
+    ensure_secret FRAGHUB_SERVER_PASSWORD 12
+    if [[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" ]]; then
+      ensure_secret FRAGHUB_SKINS_DB_PASSWORD 24
+    fi
   fi
 
   write_effective_env
@@ -95,7 +125,10 @@ apply_secrets() {
   echo ""
   echo "==> Segredos aplicados"
   echo "    Arquivo efetivo: ${EFFECTIVE_FILE}"
-  echo "    Senhas DB/RCON: definidas (valores nao exibidos no terminal)."
+  echo "    Senhas DB/RCON/servidor: definidas (valores nao exibidos no terminal)."
+  if [[ "${FRAGHUB_ENABLE_GAME_STACK:-0}" == "1" ]]; then
+    echo "    Senha para os amigos entrarem: grep FRAGHUB_SERVER_PASSWORD ${EFFECTIVE_FILE}"
+  fi
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
