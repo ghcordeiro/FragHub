@@ -10,9 +10,11 @@ LIB="${REPO}/scripts/installer/lib"
 
 setup() {
   export LOG_FILE=/dev/null
-  export HOME="${BATS_TEST_TMPDIR}/home"
+  # bats do Ubuntu 22.04 (1.2) nao tem BATS_TEST_TMPDIR.
+  T="${BATS_TEST_TMPDIR:-$(mktemp -d "${BATS_TMPDIR:-/tmp}/fraghub-bats.XXXXXX")}"
+  export HOME="${T}/home"
   mkdir -p "$HOME"
-  W="${BATS_TEST_TMPDIR}/w"
+  W="${T}/w"
   mkdir -p "$W"
 }
 
@@ -44,8 +46,15 @@ load_libs() {
 # ---------------------------------------------------------------------------
 
 @test "versions.lock: toda linha tem 5 colunas, sha256 de 64 hex e URL de release" {
-  run awk '!/^#/ && NF { if (NF != 5 || $4 !~ /^[0-9a-f]{64}$/ || $5 !~ /^https:\/\/github\.com\/.*\/releases\/download\//) { print "linha ruim: " $0; bad=1 } } END { exit bad }' "${REPO}/deploy/game-night/versions.lock"
-  [ "$status" -eq 0 ]
+  # mawk (padrao no Ubuntu) nao suporta {64}; checa em bash.
+  local name version group sha url
+  while read -r name version group sha url; do
+    [[ -z "$name" || "$name" == \#* ]] && continue
+    [[ -n "$url" && "$url" != *" "* && "$sha" =~ ^[0-9a-f]{64}$ && "$url" =~ ^https://github\.com/.*/releases/download/ ]] || {
+      echo "linha ruim: $name"
+      return 1
+    }
+  done <"${REPO}/deploy/game-night/versions.lock"
 }
 
 @test "versions.lock: tem os plugins que o instalador pede" {
