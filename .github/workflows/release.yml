@@ -125,32 +125,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Generate release notes from git log
+      - name: Release notes from CHANGELOG.md
         id: changelog
         run: |
           TAG="${{ github.ref_name }}"
-          PREV_TAG="$(git tag --sort=-version:refname | grep -v "^${TAG}$" | head -1 || true)"
-
-          {
-            echo "## What's Changed"
-            echo ""
-            if [[ -n "$PREV_TAG" ]]; then
-              echo "Changes since \`${PREV_TAG}\`:"
-              echo ""
-              git log --no-merges --pretty=format:"- %s (%h)" "${PREV_TAG}..${TAG}" || true
-            else
-              echo "Initial release."
-            fi
-            echo ""
-            echo "---"
-            echo ""
-            echo "**Full installer:** \`bash scripts/installer/install.sh\`"
-            echo ""
-            echo "**Upgrade existing installation:** \`bash scripts/upgrade.sh\`"
-            echo ""
-            echo "**Rollback if needed:** \`bash scripts/upgrade.sh --rollback\`"
-          } > /tmp/release_notes.md
-
+          VER="${TAG#v}"
+          # Section "## [VER] ..." until the next "## " heading.
+          awk -v ver="$VER" '
+            index($0, "## [" ver "]") == 1 { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > /tmp/release_notes.md
+          if [[ ! -s /tmp/release_notes.md ]]; then
+            echo "ERROR: CHANGELOG.md has no section for ${VER}."
+            exit 1
+          fi
           echo "notes_file=/tmp/release_notes.md" >> "$GITHUB_OUTPUT"
 
       - name: Download API build artifact

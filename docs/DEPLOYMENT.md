@@ -1,8 +1,7 @@
-# 🚀 DEPLOYMENT GUIDE — FragHub v1.0
+# Guia de deploy — FragHub (instalador)
 
-**Status:** Production Ready ✅  
-**Version:** v1.0 (Complete)  
-**Date:** 2026-04-14
+**Status:** pré-1.0 (`v0.9.x`). Veja a seção "Status" do [README](../README.md) para o que já foi testado.  
+**Escrito em:** 2026-04-14 (antes das fases de dezembro de 2026; o wizard agora também pede GSLT, senha do servidor e skins)
 
 ---
 

@@ -1,162 +1,81 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+All notable changes to this project are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+First tagged release. Everything before this was developed on `main` without tags; that
+untagged history is summarized at the end of this file.
+
 ### Added
-- Instalador: etapa `admin-bootstrap` após `api-setup` — cria ou atualiza o utilizador admin na BD a partir de `FRAGHUB_ADMIN_EMAIL` / `FRAGHUB_ADMIN_PASSWORD` (bcrypt custo 12, alinhado à API); `FRAGHUB_ADMIN_BOOTSTRAP_PURGE=1` remove utilizadores e dados dependentes antes do upsert; migração `010_admin_panel.sql` incluída no `database-baseline`.
-- Instalador: etapas `portal-setup` (build Vite de `fraghub-web` para `/opt/fraghub/portal/dist`) e `nginx_setup` (site `fraghub`, `default_server`, remoção de `sites-enabled/default`, proxy `/api` → API na porta configurada); `verify` confirma portal e rejeita a página “Welcome to nginx!”; `bootstrap` com stack de jogo valida `linuxgsm.sh` para evitar estado inconsistente.
+- Game night: private CS2 server with Docker in `deploy/game-night/` (`joedwards32/cs2`,
+  Metamod, CounterStrikeSharp, MatchZy), plugins pinned with sha256 in `versions.lock`, optional
+  `skins` profile with its own MariaDB, Oracle Cloud scripts to create, start and stop the VM (#31).
+- Installer: wizard asks whether to install the game server; `FRAGHUB_GSLT` written to the
+  LinuxGSM config and masked in logs; generated `hostname`, `rcon_password` and `sv_password`
+  (`FRAGHUB_SERVER_PASSWORD`); MatchZy webhook pointed at the API with `x-fraghub-secret` (#32).
+- Installer: `FRAGHUB_ENABLE_SKINS` (off by default, with GSLT ban warning) and
+  `FRAGHUB_ENABLE_CSGO` (off by default); skins use a separate `fraghub_skins` database (#32).
+- Installer: plugins read from the shared `versions.lock` with sha256 check and cache;
+  `FRAGHUB_PLUGINS_CHANNEL=latest` as escape hatch; `cs2-plugin-watch` opens a PR to bump the
+  lock (#32).
+- CI jobs for the web build, SysAdmin build and tests, C# plugin build and `npm audit` on
+  production deps; `.github/dependabot.yml` (#20, #33).
+- `SECURITY.md` (#33), issue and PR templates, `AGENTS.md` for coding agents, screenshots in the
+  README (#34 and this release).
+
+### Changed
+- SysAdmin panel listens on `127.0.0.1`, `trust proxy` only for loopback, `SYSADMIN_TOKEN`
+  required; sudoers reduced to exact `systemctl` lines; paths read from `effective.env` (#33).
+- API: `bcrypt` 6, `zod` 4, `express` 4.22.3; `uuid` replaced by `crypto.randomUUID` (#33).
+- Installer re-runs keep the passwords generated on the first run (#32).
+- `fraghub-cs2` service is enabled and started by the installer (#32).
+- Repo cleanup: personal agent files removed, `.specs/` and `.planning/` moved to `docs/dev/`,
+  `STRUCTURE.md` and `DEPLOYMENT.md` moved to `docs/`, `deploy.sh` became
+  `scripts/dev/deploy-local.sh` with env-based paths (#34).
+- README rewritten with an honest status section; roadmap no longer claims a 1.0 release.
+- API coverage threshold set to the measured floor (lines 24%) as a ratchet (#20).
 
 ### Fixed
-- Instalador CS2 (stack de jogo): `plugins-extended-cs2` passa a **descarregar os ZIPs reais** do GitHub (CS2-SimpleAdmin, WeaponPaints), extrair para `linuxgsm/<instancia>/serverfiles/game/csgo/addons/counterstrikesharp/`, gravar JSON de BD em `configs/plugins/...`, e validar ficheiros no servidor; `plugins-cs2` regista aviso de que MetaMod/CSS/MatchZy ainda são só marcadores até instalacao manual ou LGSM mods. `game_verify`/`state` alinhados aos novos caminhos.
-- `fraghub-api`: `tsc` verde (`updatePlayerEloOnMatch` com `matchId` string, `Number(cnt)` no ELO, tipo `QueueRuntimeConfig` em `joinQueue`, `Knex.QueryBuilder` nos subqueries, shim `uuid`); `api-setup`: `FRAGHUB_API_SKIP_LINT=1` opcional para instalação quando o ESLint do pacote ainda não passa.
-- API + portal: `GET /api/players/me` para o perfil autenticado (evita colisão com `GET /api/players/:id` e 404 em `"me"`); listagem pública inclui `eloRating`; frontend envia `sort=elo_desc` e mapeia `{ data, meta }` do leaderboard; `PATCH /players/me` envia `displayName`.
-- `nginx.sh`: usar apenas `fraghub_log` de `logging.sh` (removidas chamadas inexistentes a `fraghub_log_info` / `_success` / `_warn`).
-- `state.sh`: `fraghub_state_verify_verify` confirma portal, site Nginx e que `http://127.0.0.1:80/` não é a página default do nginx, para não saltar `verify.sh` com estado obsoleto.
-- `fraghub-web`: `tsconfig` compatível com TypeScript 6 (`ignoreDeprecations`), ESLint verde nas páginas admin, cliente HTTP com refresh JWT seguro (uma retentativa, sem `user!`), exemplo `.env.example` para deploy.
-
-### Added
-- Production release foundation infrastructure
-- Upgrade command with backup, migration, and rollback support
-- CI/CD pipeline with ShellCheck, TypeScript, ESLint, Prettier validation
-- Comprehensive test suite with unit and integration tests
-- Test coverage reporting (vitest with coverage-v8)
-
-## [1.0.0] - 2026-04-14
-
-### Added
-- Initial public release
-- FragHub — all-in-one toolkit for CS2/CS:GO community servers
-- Interactive installer with pre-checks and dependency management
-- HTTP API (Express, TypeScript, JWT auth, Google OAuth)
-- MariaDB baseline with versioned migrations
-- Admin panel with player management, server control, and audit logging
-- Web portal (React 18, Vite, TypeScript)
-- Nginx reverse proxy with automatic SSL (Certbot)
-- ELO-style ranking system (Glicko-2)
-- Player profiles with match history
-- Leaderboard with pagination and filtering
-- Admin dashboard with real-time metrics
-- Security features: rate limiting, CSRF protection, command validation
-
-### Infrastructure
-- GitHub Actions CI/CD pipeline
-- Automated testing (unit + integration)
-- Automated releases on version tags
-- Code quality gates (ShellCheck, TypeScript, ESLint, Prettier)
-- Comprehensive logging and monitoring
-
-## Features by Version
-
-### v0.1 — Game Stack Baseline
-- Game server provisioning (CS2/CS:GO)
-- SourceMod/CounterStrikeSharp plugin infrastructure
-
-### v0.2 — Database & Auth API
-- MariaDB with migrations
-- User authentication (email/password + Google OAuth)
-- JWT tokens with refresh rotation
-- Steam linking foundation
-
-### v0.3 — Core APIs
-- Players API (profiles, stats)
-- Matches API (webhook integration, result recording)
-- ELO calculation engine
-
-### v0.4 — Web Portal
-- React 18 frontend (Vite, TypeScript)
-- Login/Register pages
-- Player profiles (private + public)
-- Leaderboard with pagination
-- Nginx reverse proxy with SSL automation
-
-### v0.5 — Matchmaking Queue
-- Queue service with balancing
-- ELO-based team formation
-- Match notifications (Discord webhooks)
-
-### v0.6 — Admin Panel
-- Admin dashboard with metrics
-- Player management (ban/unban)
-- Server control (RCON, restart)
-- Plugin configuration
-- Immutable audit logging
-
-### v1.0 — Production Release
-- Upgrade command with backup and rollback
-- CI/CD pipeline for automated quality gates
-- Comprehensive test suite
-- Documentation (README, CONTRIBUTING, LICENSE)
-- Community guidelines (CODE_OF_CONDUCT)
-
-## [0.6.0] - 2026-04-14
-
-### Added
-- Admin panel with dashboard, player management, server control
-- Admin API with 12 endpoints
-- RCON service with command validation
-- Plugin configuration management
-- Immutable audit logging system
-- Role-based access control
-
-### Fixed
-- Path traversal vulnerability in plugin config paths
-- Command injection prevention with blocklist validation
-- Self-ban prevention in admin endpoints
-
-## [0.5.0] - 2026-04-10
-
-### Added
-- Queue service foundation
-- ELO-based team balancing algorithm
-- Match notifications system
-- Discord webhook integration
-
-## [0.4.0] - 2026-04-08
-
-### Added
-- React 18 web portal with Vite
-- Session management with JWT
-- Login/Register pages with validation
-- Player profile pages
-- Leaderboard component
-- Nginx reverse proxy configuration
-- SSL automation with Certbot
+- Installer failed at `plugins_cs2` because the WeaponPaints ZIP layout changed (#32).
+- Game server started without GSLT, password or RCON (#32).
+- CI: orphan gitlink that broke checkout, Prettier, BATS `EUID` test, broken YAML in
+  `cs2-plugin-watch.yml` (#20).
+- UFW no longer opens `27015/tcp` (RCON) (#32).
 
 ### Security
-- HttpOnly refresh token cookies
-- CORS protection
-- Rate limiting on auth endpoints
+- `npm audit --omit=dev` reports 0 vulnerabilities in the API, SysAdmin and web packages
+  (was 2 critical in the API and 1 in SysAdmin) (#33).
+- Forged `X-Forwarded-For` no longer bypasses the SysAdmin LAN check (#33).
+- Skins database password is now required by the compose file instead of defaulting to empty (#33).
 
-## [0.3.0] - 2026-04-05
+### Not tested yet
+- Real game download and boot with a GSLT, players joining from outside, and a finished match
+  reaching `/matches` with ELO updated. See the Status section of the README.
 
-### Added
-- Players API with profile endpoints
-- Matches API with webhook support
-- ELO calculation engine (Glicko-2)
-- Match result recording
-- Player statistics aggregation
+## History before 0.9.0 (untagged)
 
-## [0.2.0] - 2026-03-30
+These entries were written during early development (March and April 2026). None of these
+versions was tagged or released, and the old "1.0.0 production release" entry was premature.
+The work they describe is included in 0.9.0.
 
-### Added
-- MariaDB setup and migrations system
-- User authentication API (email/password)
-- Google OAuth integration
-- JWT token generation and validation
-- Refresh token rotation
-- Rate limiting middleware
+- **"1.0"**: upgrade command with backup and rollback (`scripts/upgrade.sh`), CI pipeline,
+  unit tests, contributing docs.
+- **0.6**: admin panel (dashboard, player management, server control, RCON with command
+  allowlist, audit log).
+- **0.5**: matchmaking queue with ELO-based team balancing, Discord notifications, in-game level
+  tags.
+- **0.4**: React portal (login, register, profiles, leaderboard), Nginx reverse proxy with
+  Certbot.
+- **0.3**: players and matches API, MatchZy webhook, ELO engine.
+- **0.2**: MariaDB baseline with migrations, auth API (email/password, Google OAuth, JWT with
+  refresh rotation), Steam linking.
+- **0.1**: interactive installer, LinuxGSM game server provisioning, pre-checks, systemd, UFW.
 
-## [0.1.0] - 2026-03-20
-
-### Added
-- Interactive installer script
-- Game server provisioning (CS2 and CS:GO)
-- SourceMod and CounterStrikeSharp support
-- Pre-checks for OS, architecture, resources
-- Systemd service configuration
-- UFW firewall setup
+[Unreleased]: https://github.com/ghcordeiro/FragHub/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/ghcordeiro/FragHub/releases/tag/v0.9.0
