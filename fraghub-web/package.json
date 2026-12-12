@@ -9,19 +9,19 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "prettier": "^3.8.2",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "react-router-dom": "^7.14.1",
-    "recharts": "^3.8.1",
-    "zustand": "^5.0.12"
+    "prettier": "^3.10.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "recharts": "^3.11.3",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.12.2",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "~6.0.2",
-    "vite": "^8.0.4"
+    "vite": "^8.4.2"
   }
 }
