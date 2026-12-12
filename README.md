@@ -1,36 +1,61 @@
 # FragHub
 
-> All-in-one open source toolkit for CS2/CS:GO community servers — game servers, matchmaking, web portal, and automated setup in one interactive install.
+> Open source toolkit for CS2 community servers: game server, matchmaking with ELO, web portal
+> and an interactive installer for Ubuntu.
 
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![CI](https://github.com/ghcordeiro/FragHub/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ghcordeiro/FragHub/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ghcordeiro/FragHub?include_prereleases&sort=semver)](https://github.com/ghcordeiro/FragHub/releases)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+![Node](https://img.shields.io/badge/node-20%2B-339933)
 
-## What is FragHub?
+![FragHub home](docs/img/home.jpg)
 
-FragHub is an open source toolkit that provides a complete CS2/CS:GO community stack: game servers, matchmaking with ELO ranking, web portal, and a LAN sysadmin panel — all driven by an **interactive installer** on Ubuntu LTS.
+## Status
 
-**Target workflow:** clone the repo on the server, run the installer once, iterate with idempotent re-runs.
+**Pre-1.0 (`v0.9.x`).** The pieces exist and build, but nobody has run a full real match through
+the whole stack yet. Use it for a private server with friends, not for a public community.
 
-## Features
+| Area | State |
+|---|---|
+| CI | Green on `main`: API tests, SysAdmin tests, BATS, ShellCheck, Prettier, builds of web / SysAdmin / C# plugins, `npm audit` (no high or critical in production deps) |
+| Game night (`deploy/game-night/`) | Compose file, plugin hook and OCI scripts validated statically and inside the image with a fake game tree. **Not yet run with the real game, a GSLT and players connecting from outside** |
+| Installer (`scripts/installer/`) | Game steps tested in a clean Ubuntu 24.04 container with real MariaDB and real plugin downloads (LinuxGSM/SteamCMD and `systemctl` stubbed). **Not tested on a real VM end to end with the game running** |
+| Match results to portal | MatchZy webhook is configured and the API route is unit tested. **A finished match reaching `/matches` and updating ELO has not been seen live** |
+| API (`services/fraghub-api`) | ~100 unit tests, line coverage ~25%. Routes with database access have no tests yet |
+| Web portal (`fraghub-web`) | Builds and typechecks. No tests, no ESLint. Known layout bugs on desktop width and mobile nav |
+| SysAdmin panel | Loopback-only, token required, tested. Optional and installed by hand (not in `install.sh`) |
+| CS:GO legacy | Opt-in in the installer. The SourceMod plugin is not built in CI |
 
-- **Dual game support** — CS2 and CS:GO Legacy (optional game stack in the installer)
-- **Interactive installer** — Wizard-based setup (`scripts/installer/install.sh`)
-- **MariaDB baseline** — Versioned SQL migrations and app user provisioning
-- **HTTP API** (`services/fraghub-api`) — Express, TypeScript, JWT auth (email/password + Google OAuth), refresh rotation, rate limits, matchmaking queue
-- **Web portal** (`fraghub-web`) — React + Vite + TypeScript: player profiles, ELO chart, K/D leaderboard, match history, admin panel
-- **Live scoreboard** — Real-time in-game match state served via `/api/live`
-- **SysAdmin panel** (`services/fraghub-sysadmin`) — LAN-only, token-protected Express + React app for server management: services, logs, database, system info, CS2 updates
-- **ELO-style levels** — Glicko-2 simplified algorithm, 10 levels (1–10)
-- **CS2 plugins** (C# / CounterStrikeSharp):
-  - `fraghub-tags` — in-game level tag display
-  - `fraghub-x1draft` — 1v1 duel map-draft and veto system
-- **CS:GO plugin** (SourcePawn / SourceMod): `fraghub-tags` — in-game level tag display
-- **Steam / Discord** — Steam OpenID linking, Discord match notifications
-- **Nginx + SSL** — Reverse proxy with Certbot auto-renewal
+The screenshots below come from the real portal build served against a mock API with made-up data.
 
-## Quick start (installer)
+| Ranking | Player profile | Match |
+|---|---|---|
+| ![Ranking](docs/img/leaderboard.jpg) | ![Profile](docs/img/profile.jpg) | ![Match](docs/img/match.jpg) |
 
-The installer expects a **full clone** (it resolves paths relative to `scripts/installer/`). Piping a raw script from `curl` without a checkout is not supported.
+## Quick start
+
+### Option A: game night (Docker, no installer)
+
+A private, password-protected CS2 server with MatchZy (knife round, `.ready`, pauses, demos), for
+a 5v5 with friends. Needs an x86-64 Linux host with Docker, ~60 GB of disk, UDP 27015 open and a
+[GSLT](https://steamcommunity.com/dev/managegameservers) (app 730).
+
+```bash
+git clone https://github.com/ghcordeiro/FragHub.git
+cd FragHub/deploy/game-night
+./gerar-env.sh            # generates passwords, asks for the GSLT (hidden input)
+docker compose up -d
+docker logs -f fraghub-cs2
+```
+
+Players join from the console with `connect <ip>:27015; password <password>`. The full guide
+(Portuguese) covers Oracle Cloud VM scripts, admins, demos and costs:
+[deploy/game-night/README.md](deploy/game-night/README.md).
+
+### Option B: full stack (installer)
+
+Game server, MariaDB, API, web portal and Nginx on one Ubuntu 22.04/24.04 x86-64 machine. The
+installer needs a full clone (it resolves paths relative to `scripts/installer/`).
 
 ```bash
 git clone https://github.com/ghcordeiro/FragHub.git
@@ -38,99 +63,85 @@ cd FragHub
 bash scripts/installer/install.sh
 ```
 
-> **Requirements:** Ubuntu 22.04 or 24.04 LTS, `sudo`, network access. Game stack and resource sizing: see `docs/dev/specs/project/ROADMAP.md` and installer pre-checks.
+The wizard asks whether to install the CS2 server. If yes, it asks for the GSLT (masked in logs,
+stored only in `~/.fraghub/installer/effective.env` and the LinuxGSM config), the join password,
+skins and legacy CS:GO (both off by default). It writes `hostname`, `rcon_password` and
+`sv_password`, points the MatchZy webhook at the API and starts `fraghub-cs2`. Plugin versions are
+pinned with sha256 in `deploy/game-night/versions.lock`. Re-runs are idempotent and keep the
+generated passwords.
 
-The wizard asks whether to install the CS2 game server. If yes, it asks for the GSLT (`FRAGHUB_GSLT`,
-masked in logs, stored only in `~/.fraghub/installer/effective.env` and the LinuxGSM config), the join
-password, skins and legacy CS:GO (both off by default). It writes `hostname`, `rcon_password` and
-`sv_password`, points the MatchZy webhook at the API (so matches feed ELO and ranking), and starts
-`fraghub-cs2`. Plugin versions are pinned with sha256 in `deploy/game-night/versions.lock`.
-Non-interactive: see `config.example.env` and `bash scripts/installer/install.sh --config <file>`.
+Non-interactive: copy `config.example.env`, fill it in and run
+`bash scripts/installer/install.sh --config <file>`. The file is `source`d, so only use a file you
+wrote.
 
 > **Skins warning:** `FRAGHUB_ENABLE_SKINS=1` installs WeaponPaints and sets
 > `FollowCS2ServerGuidelines=false`. Giving players items they do not own breaks Valve's server
 > guidelines and can get the GSLT and its Steam account banned. Only use it with a throwaway
 > account's GSLT on a private, password-protected server.
 
-## Requirements (typical lab server)
+### Requirements
 
-| Component | Minimum | Recommended |
-|-----------|---------|-------------|
-| OS | Ubuntu 22.04 LTS | Ubuntu 24.04 LTS |
-| RAM | 4 GB (DB + API only) | 8–16 GB with game servers |
-| Disk | 65 GB | 100 GB |
-| CPU | 2 cores | 4+ cores |
+| Component | Game night | Full stack |
+|---|---|---|
+| OS | Any x86-64 Linux with Docker | Ubuntu 22.04 or 24.04 LTS, x86-64 |
+| CPU / RAM | 2 vCPU / 8 GB | 4 vCPU / 8 GB |
+| Disk | 60 GB | 80 GB |
+| Network | UDP 27015 reachable (no CGNAT) | Same, plus 80/443 for the portal |
 
-## Tech stack
+ARM hosts do not work: the CS2 dedicated server only ships for x86-64.
 
-| Area | Choice |
-|------|--------|
-| Installer | Bash, systemd, MariaDB, UFW, Nginx, Certbot |
-| API | Node.js 20, Express, TypeScript, Knex (`services/fraghub-api`) |
-| Web portal | React 18, Vite, TypeScript (`fraghub-web`) |
-| SysAdmin panel | React 19, Express, Vite — LAN-only, port 8080 (`services/fraghub-sysadmin`) |
-| Database | MariaDB, `fraghub_db`, utf8mb4 |
-| CS2 plugins | CounterStrikeSharp (C#) — fraghub-tags, fraghub-x1draft |
-| CS:GO plugins | SourceMod (SourcePawn) — fraghub-tags |
-| Matchmaking | MatchZy / Get5 (when game stack enabled) |
+## What is in the repo
 
-## Level system
+| Path | What it is |
+|---|---|
+| `scripts/installer/` | Interactive installer (bash, systemd, MariaDB, UFW, Nginx, Certbot) |
+| `services/fraghub-api/` | REST API: auth (email/password, Google OAuth, Steam linking), players, matches webhook, queue, live state, admin. Express, TypeScript, Knex |
+| `fraghub-web/` | Portal: ranking, profiles with ELO chart, match history, queue, admin pages. React, Vite, TypeScript |
+| `services/fraghub-sysadmin/` | Server management panel (services, logs, database, CS2 updates) |
+| `plugins/cs2/` | CounterStrikeSharp plugins: `fraghub-tags` (level tag in game), `fraghub-x1draft` (1v1 map draft) |
+| `plugins/csgo/` | SourceMod plugin `fraghub-tags` |
+| `deploy/game-night/` | Docker setup for a private CS2 server |
 
-Faceit-style ranking with 10 levels (detail in `docs/dev/specs/project/LEVELS.md`):
+Ranking uses 10 FACEIT-style levels on top of a simplified Glicko-2 ELO
+(details in [docs/dev/specs/project/LEVELS.md](docs/dev/specs/project/LEVELS.md)).
 
-| Level | ELO Range | Level | ELO Range |
-|-------|-----------|-------|-----------|
-| 1 | 100–500 | 6 | 1201–1350 |
-| 2 | 501–750 | 7 | 1351–1530 |
-| 3 | 751–900 | 8 | 1531–1750 |
-| 4 | 901–1050 | 9 | 1751–2000 |
-| 5 | 1051–1200 | 10 | 2001+ |
+## Roadmap
 
-## Services overview
-
-| Service | Port | Purpose |
-|---------|------|---------|
-| `fraghub-api` | configured (default 3000) | REST API — auth, players, matches, queue, live, admin |
-| `fraghub-web` | served via Nginx | Public web portal |
-| `fraghub-sysadmin` | 8080 (LAN-only) | Server management panel — token required (see `SECURITY.md`) |
+- [x] Installer, database baseline, API, portal, queue, admin panel (built in early 2026)
+- [x] CI green, Dependabot (#20)
+- [x] Game night with Docker (#31)
+- [x] Installer installs a working game server: GSLT, passwords, MatchZy webhook, pinned plugins (#32)
+- [x] Production dependency CVEs fixed, SysAdmin panel locked down (#33)
+- [x] Repo cleanup and docs (#34, this release)
+- [ ] First real game night with the Docker setup
+- [ ] Full installer run on a clean VM with a real match reaching the portal
+- [ ] Portal UI fixes (layout, mobile nav), ESLint and tests for `fraghub-web`
+- [ ] Route tests for the API to raise coverage
+- [ ] Portal redesign (player hub, match pages)
+- [ ] `v1.0.0` once all of the above holds
 
 ## Documentation
 
 | Doc | Purpose |
-|-----|---------|
-| [docs/STRUCTURE.md](docs/STRUCTURE.md) | Repository layout (source of truth for folders) |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
-| [deploy/game-night/](deploy/game-night/README.md) | Game night: private CS2 server with MatchZy via Docker on an OCI VM (pt-BR) |
-| [AGENTS.md](AGENTS.md) | Agent / automation contract for this repo |
+|---|---|
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute |
+| [SECURITY.md](SECURITY.md) | Reporting vulnerabilities, deployment notes |
+| [AGENTS.md](AGENTS.md) | Guide for coding agents (and humans): layout, checks, rules |
+| [docs/STRUCTURE.md](docs/STRUCTURE.md) | Repository layout |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Installer deployment guide (Portuguese) |
 | [docs/adr/](docs/adr/) | Architecture Decision Records |
-| [docs/architecture/](docs/architecture/) | C4-style context/container notes |
-| [docs/dev/specs/project/ROADMAP.md](docs/dev/specs/project/ROADMAP.md) | Milestones and feature order |
-
-## Roadmap (high level)
-
-- [x] v0.1 — Basic installer + optional game stack baseline
-- [x] v0.2 — Database baseline, extended plugins, backup
-- [x] v0.3 — API (auth, Steam, players, matches webhooks)
-- [x] v0.4 — Web frontend (React, auth UI, profiles, leaderboard)
-- [x] v0.5 — Matchmaking system (ELO, queue, notifications, in-game tags)
-- [x] v0.6 — Admin panel (dashboard, player mgmt, server control, audit logs)
-- [x] v1.0 — Production release (upgrade command, CI/CD, tests, security audit)
+| [docs/architecture/](docs/architecture/) | C4 context and container notes |
+| [docs/dev/](docs/dev/) | Historical specs and plans (Spec-Driven Development) |
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening PRs.
+Issues and PRs are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
 
-GNU General Public License v3.0 — see [LICENSE](LICENSE).
+GNU General Public License v3.0. See [LICENSE](LICENSE).
 
 ## Author
 
 **Guilherme Cordeiro** ([@ghcordeiro](https://github.com/ghcordeiro))
-
----
-
-<p align="center">
-  Made with care for the CS community
-</p>

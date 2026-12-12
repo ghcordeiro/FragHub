@@ -1,0 +1,57 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste secrets (GSLT, RCON password, webhook secret, `.env` or `effective.env` contents).
+        For security issues, use **Security > Report a vulnerability** instead.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Installer (scripts/installer)
+        - Game night (deploy/game-night)
+        - API (services/fraghub-api)
+        - Web portal (fraghub-web)
+        - SysAdmin panel
+        - Game plugins
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. bash scripts/installer/install.sh --config ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant output (installer log, `docker logs fraghub-cs2`, `journalctl -u fraghub-api`). Check for secrets first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: FragHub version or commit
+      placeholder: v0.9.0 or a commit SHA
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: Ubuntu 24.04 x86-64, 8 GB RAM, Docker 27
