@@ -151,7 +151,7 @@ jobs:
   # Job 6: Frontend TypeScript check
   # ---------------------------------------------------------------------------
   frontend-typecheck:
-    name: Frontend typecheck + build
+    name: Frontend typecheck + lint + test + build
     runs-on: ubuntu-22.04
     defaults:
       run:
@@ -172,6 +172,12 @@ jobs:
 
       - name: TypeScript check
         run: npx tsc --noEmit
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Test (Vitest)
+        run: npm test
 
       - name: Build (vite)
         run: npm run build

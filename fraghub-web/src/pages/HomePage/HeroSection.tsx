@@ -9,7 +9,7 @@ export function HeroSection() {
         <p className={styles.eyebrow}>CS2 / CS:GO · Servidores Comunitários</p>
         <h1 className={styles.headline}>
           Compita.<br />
-          <span className={styles.accent}>Suba de nível.</span><br />
+          <span className={styles.accent}>Suba de nível.</span>
           Domine.
         </h1>
         <p className={styles.subtitle}>

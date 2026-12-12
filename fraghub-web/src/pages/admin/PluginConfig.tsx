@@ -80,19 +80,20 @@ export function AdminPluginConfig() {
 
       <div className="filter-box" style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
         <div>
-          <label style={{ display: 'block', fontSize: '0.75rem', marginBottom: '0.25rem', color: '#888' }}>
+          <label htmlFor="cfg-servidor" style={{ display: 'block', fontSize: '0.75rem', marginBottom: '0.25rem', color: '#888' }}>
             Servidor
           </label>
-          <select className="select-input" value={serverId} onChange={(e) => setServerId(e.target.value)}>
+          <select id="cfg-servidor" className="select-input" value={serverId} onChange={(e) => setServerId(e.target.value)}>
             {SERVERS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </div>
 
         <div>
-          <label style={{ display: 'block', fontSize: '0.75rem', marginBottom: '0.25rem', color: '#888' }}>
+          <label htmlFor="cfg-plugin" style={{ display: 'block', fontSize: '0.75rem', marginBottom: '0.25rem', color: '#888' }}>
             Plugin
           </label>
           <select
+            id="cfg-plugin"
             className="select-input"
             value={selectedPlugin}
             onChange={(e) => handlePluginChange(e.target.value)}

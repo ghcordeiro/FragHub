@@ -62,8 +62,8 @@ export function MatchesPage() {
 
       <div className={styles.filters}>
         <div className={styles.filterGroup}>
-          <label className={styles.filterLabel}>Jogo</label>
-          <select className={styles.select} value={game} onChange={(e) => setGame(e.target.value)}>
+          <label className={styles.filterLabel} htmlFor="filtro-jogo">Jogo</label>
+          <select id="filtro-jogo" className={styles.select} value={game} onChange={(e) => setGame(e.target.value)}>
             <option value="all">Todos</option>
             <option value="cs2">CS2</option>
             <option value="csgo">CS:GO</option>
@@ -71,10 +71,10 @@ export function MatchesPage() {
         </div>
       </div>
 
-      {error && <ErrorAlert>{error}</ErrorAlert>}
-
       {isLoading ? (
         <p className={styles.loading}>Carregando partidas…</p>
+      ) : error ? (
+        <ErrorAlert>{error}</ErrorAlert>
       ) : matches.length === 0 ? (
         <p className={styles.empty}>Nenhuma partida encontrada.</p>
       ) : (

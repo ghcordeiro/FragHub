@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Web portal: ESLint (flat config with `react-hooks` and `jsx-a11y`) and Vitest with Testing
+  Library (loading/error/empty states, mobile menu). Both run in CI.
+- Web portal: `dev/mock-api.mjs`, a fake API for local dev and screenshots (`MOCK_FAIL=1` for errors).
+
+### Fixed
+- Web portal: pages no longer shrink to their content on desktop; no horizontal scroll at 390 px
+  (tables scroll inside their card); no blank line in the home hero.
+- Web portal: error and "nothing here" messages no longer show at the same time.
+- Web portal: mobile menu has `aria-controls`, a Portuguese label, closes on Escape and on navigation.
+- Web portal: React and the router ship in their own chunks and recharts loads only with the ELO
+  chart; the entry chunk went from 328 kB to 16 kB.
+
 ## [0.9.0] - 2026-12-12
 
 First tagged release. Everything before this was developed on `main` without tags; that

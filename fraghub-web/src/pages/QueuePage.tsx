@@ -65,7 +65,8 @@ function QueueContent() {
     try {
       await queueService.join()
       await fetchStatus()
-    } catch (e: any) {
+    } catch (err) {
+      const e = err as { code?: string; error?: string } | undefined
       if (e?.code === 'NO_STEAM_LINKED') {
         setError('Você precisa vincular sua conta Steam para jogar. Acesse seu perfil.')
       } else {
@@ -94,8 +95,8 @@ function QueueContent() {
     try {
       await queueService.banMap(status.queueSessionId, map)
       await fetchStatus()
-    } catch (e: any) {
-      setError(e?.error ?? 'Erro ao banir mapa')
+    } catch (err) {
+      setError((err as { error?: string } | undefined)?.error ?? 'Erro ao banir mapa')
     } finally {
       setActionLoading(false)
     }
