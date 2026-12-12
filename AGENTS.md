@@ -23,7 +23,7 @@ work like one. Paths are relative to the repo root.
 # API
 cd services/fraghub-api && npm ci && npm run build && npm test -- --coverage && npx prettier --check .
 # Web portal
-cd fraghub-web && npm ci && npx tsc --noEmit && npm run build
+cd fraghub-web && npm ci && npx tsc --noEmit && npm run lint && npm test && npm run build
 # SysAdmin
 cd services/fraghub-sysadmin && npm ci && npm test && npm run build
 # Installer

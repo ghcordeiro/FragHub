@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '@/hooks/useSession'
 import styles from './NavBar.module.css'
 
@@ -15,13 +15,30 @@ const AUTH_NAV_LINKS = [
 export function NavBar() {
   const [menuOpen, setMenuOpen] = useState(false)
   const { user, isAuthenticated, logout } = useSession()
+  const { pathname } = useLocation()
+
+  // Fecha o menu ao trocar de rota (inclui voltar/avançar do navegador).
+  const [lastPath, setLastPath] = useState(pathname)
+  if (pathname !== lastPath) {
+    setLastPath(pathname)
+    setMenuOpen(false)
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [menuOpen])
 
   const navLinks = isAuthenticated
     ? [...PUBLIC_NAV_LINKS, ...AUTH_NAV_LINKS]
     : PUBLIC_NAV_LINKS
 
   return (
-    <nav className={styles.nav}>
+    <nav className={styles.nav} aria-label="Principal">
       <div className={styles.inner}>
         <Link to="/" className={styles.logo}>
           FRAGHUB<span className={styles.logoDot} aria-hidden="true" />
@@ -81,8 +98,10 @@ export function NavBar() {
 
         <button
           className={styles.hamburger}
-          aria-label="Toggle menu"
+          type="button"
+          aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
           aria-expanded={menuOpen}
+          aria-controls="menu-mobile"
           onClick={() => setMenuOpen((o) => !o)}
         >
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
@@ -102,7 +121,11 @@ export function NavBar() {
         </button>
       </div>
 
-      <div className={`${styles.mobileMenu}${menuOpen ? ` ${styles.open}` : ''}`}>
+      <div
+        id="menu-mobile"
+        className={`${styles.mobileMenu}${menuOpen ? ` ${styles.open}` : ''}`}
+        hidden={!menuOpen}
+      >
         {navLinks.map(({ to, label }) => (
           <NavLink
             key={to}

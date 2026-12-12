@@ -14,46 +14,48 @@ function formatDuration(seconds: number | null): string {
 function TeamTable({ players }: { players: MatchPlayer[] }) {
   const sorted = [...players].sort((a, b) => b.kills - a.kills)
   return (
-    <table className={styles.table}>
-      <thead>
-        <tr>
-          <th>Jogador</th>
-          <th>K</th>
-          <th>D</th>
-          <th>A</th>
-          <th>K/D</th>
-          <th>HS%</th>
-          <th>MVP</th>
-          <th>Score</th>
-        </tr>
-      </thead>
-      <tbody>
-        {sorted.map((p) => {
-          const hsPercent = p.kills > 0 ? Math.round((p.headshots / p.kills) * 100) : 0
-          const name = p.displayName ?? p.steamId
-          return (
-            <tr key={p.steamId}>
-              <td className={styles.playerName}>
-                {p.userId ? (
-                  <Link to={`/players/${p.userId}`} className={styles.playerLink}>
-                    {name}
-                  </Link>
-                ) : (
-                  name
-                )}
-              </td>
-              <td>{p.kills}</td>
-              <td>{p.deaths}</td>
-              <td>{p.assists}</td>
-              <td>{p.kdr.toFixed(2)}</td>
-              <td>{hsPercent}%</td>
-              <td>{p.mvps}</td>
-              <td>{p.score}</td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>Jogador</th>
+            <th>K</th>
+            <th>D</th>
+            <th>A</th>
+            <th>K/D</th>
+            <th>HS%</th>
+            <th>MVP</th>
+            <th>Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((p) => {
+            const hsPercent = p.kills > 0 ? Math.round((p.headshots / p.kills) * 100) : 0
+            const name = p.displayName ?? p.steamId
+            return (
+              <tr key={p.steamId}>
+                <td className={styles.playerName}>
+                  {p.userId ? (
+                    <Link to={`/players/${p.userId}`} className={styles.playerLink}>
+                      {name}
+                    </Link>
+                  ) : (
+                    name
+                  )}
+                </td>
+                <td>{p.kills}</td>
+                <td>{p.deaths}</td>
+                <td>{p.assists}</td>
+                <td>{p.kdr.toFixed(2)}</td>
+                <td>{hsPercent}%</td>
+                <td>{p.mvps}</td>
+                <td>{p.score}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

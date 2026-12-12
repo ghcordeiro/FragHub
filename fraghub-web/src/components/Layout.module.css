@@ -4,6 +4,12 @@
   flex-direction: column;
 }
 
+/* Item flex com margin: auto perde o stretch e encolhe ao conteúdo; min-width: 0 deixa tabelas rolarem por dentro. */
+.main > * {
+  width: 100%;
+  min-width: 0;
+}
+
 .matchBanner {
   display: flex;
   align-items: center;

@@ -36,7 +36,7 @@ export function LeaderboardPage() {
           setTotal(response.total)
           setError(null)
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
           setError('Não foi possível carregar o ranking')
           setPlayers([])
@@ -64,13 +64,13 @@ export function LeaderboardPage() {
         )}
       </div>
 
-      {error && <ErrorAlert>{error}</ErrorAlert>}
-
       {isLoading ? (
         <div className={styles.loadingState}>
           <LoadingSpinner size="lg" />
           <p className={styles.loadingText}>Carregando ranking…</p>
         </div>
+      ) : error ? (
+        <ErrorAlert>{error}</ErrorAlert>
       ) : players.length > 0 ? (
         <>
           {currentPage === 1 && <PodiumSection players={players} />}
