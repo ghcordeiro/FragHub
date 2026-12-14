@@ -7,6 +7,17 @@
 name: fraghub-game-night
 
 services:
+  # Roda uma vez antes do cs2. O bind mount ./demos em game/csgo/demos faz o Docker criar game/ e game/csgo/
+  # como root dentro do volume; o SteamCMD (uid 1000) então não cria game/bin, o commit do download falha
+  # ("Disk write failure", state 0x602) e o entry.sh da imagem apaga steamapps: 60 GB baixados de novo.
+  volume-init:
+    image: joedwards32/cs2:5.0.1
+    user: root
+    entrypoint: ["sh", "-c", "mkdir -p /v/game/csgo/demos && chown 1000:1000 /v /v/game /v/game/csgo"]
+    volumes:
+      - cs2:/v
+    restart: "no"
+
   cs2:
     # Versão fixa da imagem (= release v5.0.1 de github.com/joedwards32/CS2). O jogo em si é
     # baixado e atualizado pelo SteamCMD a cada start, dentro do volume cs2.
@@ -48,6 +59,8 @@ services:
     stdin_open: true  # console: docker attach --sig-proxy=false fraghub-cs2 (sair: Ctrl+P Ctrl+Q)
     tty: true
     depends_on:
+      volume-init:
+        condition: service_completed_successfully
       mariadb:
         condition: service_healthy
         required: false  # só existe no perfil skins
