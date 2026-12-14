@@ -160,6 +160,9 @@ plugin falhou. Depois de update grande do CS2, a CounterStrikeSharp às vezes pr
 
 ## Problemas comuns
 
+- **Download do jogo recomeça do zero / `state is 0x602` / `Disk write failure` no `content_log.txt`:** a pasta
+  `game/` do volume ficou com dono root (o bind mount das demos cria as pastas assim). O serviço `volume-init` do
+  compose corrige o dono antes de cada subida; numa instalação antiga, rode `docker compose up -d` de novo.
 - **Ninguém conecta:** confira `sudo ufw status` (27015/udp), a Security List na Oracle e se o
   container está de pé (`docker ps`).
 - **`[fraghub] pre.sh falhou`:** leia as linhas `[fraghub]` em `docker logs fraghub-cs2`.
