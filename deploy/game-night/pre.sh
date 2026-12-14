@@ -71,6 +71,11 @@ fraghub_pre() (
       '$ids | split(",") | map(gsub("\\s"; "")) | map(select(length > 0) | {(.): ""}) | add' \
       >"${csgo}/cfg/MatchZy/admins.json"
     log "admins do MatchZy gravados"
+    # Mesmos ids como admin do CounterStrikeSharp: .restore <rodada> exige @css/config; @css/root cobre tudo (!kick, !map...).
+    jq -n --arg ids "${FRAGHUB_ADMINS}" \
+      '$ids | split(",") | map(gsub("\\s"; "")) | map(select(length > 0) | {("admin_" + .): {identity: ., flags: ["@css/root"]}}) | add' \
+      >"${css}/configs/admins.json"
+    log "admins do CounterStrikeSharp gravados"
   fi
 
   # WeaponPaints: só com o perfil skins. Sem ele, o plugin vai para plugins/disabled (a CSS ignora essa pasta).
