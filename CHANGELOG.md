@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Game night page in the portal (`/noite`): server state (off, starting, online with N players),
+  copyable `connect` (password only for logged-in users) and Start/Stop buttons for the new
+  `organizer` role (set by an admin in Admin > Players). The API proxies `/api/game-night/*` to the
+  lab's `fraghub-power` service (`GAME_NIGHT_POWER_URL`, `GAME_NIGHT_POWER_TOKEN`; 503 without them).
+  See `docs/noite-de-jogo.md`.
 - Skins page in the portal (`/skins`) to pick weapon skins, gloves, agents and MVP music for the
   WeaponPaints plugin. Optional and off by default, like the plugin: the API answers
   `404 SKINS_DISABLED` on `/api/skins/*` unless `FRAGHUB_ENABLE_SKINS=1`, and the page and menu

@@ -9,6 +9,11 @@ import crypto from 'crypto';
 import logger from '../logger';
 import type { AdminAction, DashboardMetrics, AuditLogEntry } from '../types/admin';
 
+/** Jogadores comuns e organizadores (liga/desliga o servidor da noite de jogo) aparecem no painel. */
+export const PLAYER_ROLES = ['player', 'organizer'];
+/** Papéis que o admin pode dar pelo painel. */
+export const ASSIGNABLE_ROLES = ['player', 'organizer', 'admin'];
+
 /**
  * Create an audit log entry asynchronously.
  * Fire-and-forget: errors logged but never block main response.
@@ -48,7 +53,7 @@ export async function getDashboardMetrics(db: Knex): Promise<DashboardMetrics> {
   try {
     // Count total active players (not banned)
     const playerCountResult = await db('users')
-      .where('role', 'player')
+      .whereIn('role', PLAYER_ROLES)
       .whereNull('banned_at')
       .count('* as count')
       .first();
@@ -99,7 +104,7 @@ export async function listPlayers(
   limit: number = 50,
 ): Promise<{ players: any[]; total: number }> {
   try {
-    let query = db('users').where('role', 'player');
+    let query = db('users').whereIn('role', PLAYER_ROLES);
 
     if (search) {
       query = query.whereRaw('(display_name ILIKE ? OR email ILIKE ?)', [
@@ -172,6 +177,10 @@ export async function updatePlayer(
     const player = await db('users').where({ id: player_id }).first();
     if (!player) {
       throw new Error('Player not found');
+    }
+
+    if (updates.role !== undefined && !ASSIGNABLE_ROLES.includes(updates.role)) {
+      throw new Error('Invalid role');
     }
 
     // Prevent self-role-modification

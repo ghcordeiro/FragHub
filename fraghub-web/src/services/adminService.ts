@@ -46,6 +46,11 @@ export const adminService = {
     return httpClient.post('/admin/players/unban', { player_id: playerId })
   },
 
+  /** Papel do jogador: organizador liga/desliga o servidor da noite de jogo. */
+  setRole(playerId: number, role: 'player' | 'organizer') {
+    return httpClient.patch(`/admin/players/${playerId}`, { role })
+  },
+
   unlinkSteam(playerId: number | string): Promise<unknown> {
     return httpClient.delete(`/admin/players/${playerId}/steam`)
   },

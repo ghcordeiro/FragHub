@@ -69,6 +69,17 @@ const envSchema = z
         v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
       z.string().optional(),
     ),
+    // Noite de jogo: serviço fraghub-power do lab (liga/desliga a VM do CS2). Sem URL e token, as rotas dão 503.
+    GAME_NIGHT_POWER_URL: z.preprocess(
+      (v) =>
+        v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+      z.string().url().optional(),
+    ),
+    GAME_NIGHT_POWER_TOKEN: z.preprocess(
+      (v) =>
+        v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+      z.string().optional(),
+    ),
     TS_SERVER_ID: z.coerce.number().int().positive().default(1),
     TS_CHANNEL_LOBBY: z.string().min(1).default('Lobby'),
     TS_CHANNEL_TEAM_A: z.string().min(1).default('Time A'),

@@ -7,6 +7,7 @@ import styles from './NavBar.module.css'
 const PUBLIC_NAV_LINKS = [
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/matches', label: 'Partidas' },
+  { to: '/noite', label: 'Noite de jogo' },
 ]
 
 const AUTH_NAV_LINKS = [
