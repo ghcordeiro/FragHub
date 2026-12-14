@@ -410,6 +410,14 @@ router.get('/servers/:id/config/:plugin', requireAdmin(), async (req: Request, r
   try {
     const plugin = req.params.plugin;
 
+    if (configService.remoteConfigEnabled()) {
+      const r = await configService.remoteConfig<configService.RemoteConfigRead>('GET', plugin);
+      res.status(200).json({
+        data: { plugin, content: r.conteudo, size: r.conteudo.length, note: r.nota },
+      });
+      return;
+    }
+
     const content = await configService.readConfig(plugin);
 
     res.status(200).json({
@@ -420,6 +428,10 @@ router.get('/servers/:id/config/:plugin', requireAdmin(), async (req: Request, r
       },
     });
   } catch (err: any) {
+    if (err instanceof configService.RemoteConfigError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
     if (err.message.includes('not found')) {
       res.status(404).json({ error: err.message });
       return;
@@ -450,6 +462,35 @@ router.put('/servers/:id/config/:plugin', requireAdmin(), async (req: Request, r
       return;
     }
 
+    if (configService.remoteConfigEnabled()) {
+      if (content.length > 256 * 1024) {
+        res.status(413).json({ error: 'Config file too large (max 256 KB)' });
+        return;
+      }
+      const r = await configService.remoteConfig<configService.RemoteConfigWrite>('PUT', plugin, {
+        conteudo: content,
+      });
+      await adminService.createAuditLog(
+        db,
+        req.user!.id,
+        'plugin_config_write',
+        undefined,
+        undefined,
+        { plugin, content_size: content.length, applied: r.aplicado, command: r.comando },
+        captureIp(req),
+      );
+      res.status(200).json({
+        data: {
+          success: true,
+          applied: r.aplicado,
+          message: r.aplicado
+            ? `Salvo e aplicado (${r.comando}).`
+            : `Salvo, mas não deu para aplicar agora (${r.erro ?? 'RCON'}); vale no próximo boot do servidor.`,
+        },
+      });
+      return;
+    }
+
     // Check if override header present
     const override = req.headers['x-confirm-override'] === 'true';
 
@@ -471,6 +512,10 @@ router.put('/servers/:id/config/:plugin', requireAdmin(), async (req: Request, r
     const status = result.warning ? 200 : 200;
     res.status(status).json({ data: result });
   } catch (err: any) {
+    if (err instanceof configService.RemoteConfigError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
     if (err.message.includes('not found')) {
       res.status(404).json({ error: err.message });
       return;

@@ -20,6 +20,16 @@ export function AdminPluginConfig() {
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
+  // 409/503 da API: servidor de jogo desligado ou ligando (o arquivo fica na VM do CS2).
+  const [offline, setOffline] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+
+  const offlineMessage = (err: unknown) => {
+    const e = err as ApiError
+    if (e.statusCode === 409) return 'Ligue o servidor para editar: a configuração fica no servidor de jogo, que está desligado.'
+    if (e.statusCode === 503) return `${e.error || 'Servidor ligando'}.`
+    return null
+  }
 
   const fetchPlugins = useCallback(async (id: string) => {
     try {
@@ -28,6 +38,7 @@ export function AdminPluginConfig() {
       setPlugins(res.data.plugins ?? [])
       setSelectedPlugin('')
       setUnavailable(false)
+      setOffline(null)
       setContent('')
       setOriginalContent('')
     } catch {
@@ -45,13 +56,18 @@ export function AdminPluginConfig() {
     setError(null)
     setSuccess(null)
     setUnavailable(false)
+    setOffline(null)
+    setNote(null)
     try {
       const res = await adminService.getPluginConfig(serverId, plugin)
       setContent(res.data.content ?? '')
       setOriginalContent(res.data.content ?? '')
+      setNote(res.data.note ?? null)
     } catch (err: unknown) {
-      // 404: a API não acha o arquivo do plugin no disco dela (servidor de jogo em outra máquina/contêiner).
-      if ((err as ApiError).statusCode === 404) setUnavailable(true)
+      // 404: o arquivo do plugin não existe no servidor (plugin não instalado ou fora deste servidor).
+      const off = offlineMessage(err)
+      if (off) setOffline(off)
+      else if ((err as ApiError).statusCode === 404) setUnavailable(true)
       else setError('Não foi possível carregar a configuração.')
     } finally {
       setLoading(false)
@@ -61,6 +77,7 @@ export function AdminPluginConfig() {
   const handlePluginChange = (plugin: string) => {
     setSelectedPlugin(plugin)
     setUnavailable(false)
+    setOffline(null)
     void loadConfig(plugin)
   }
 
@@ -70,11 +87,12 @@ export function AdminPluginConfig() {
     setError(null)
     setSuccess(null)
     try {
-      await adminService.savePluginConfig(serverId, selectedPlugin, content)
+      const res = await adminService.savePluginConfig(serverId, selectedPlugin, content)
       setOriginalContent(content)
-      setSuccess('Configuração salva com sucesso.')
-    } catch {
-      setError('Não foi possível salvar a configuração.')
+      setSuccess(res?.data?.message ?? 'Configuração salva com sucesso.')
+    } catch (err: unknown) {
+      const e = err as ApiError
+      setError(offlineMessage(err) ?? (e.statusCode === 400 && e.error ? e.error : 'Não foi possível salvar a configuração.'))
     } finally {
       setSaving(false)
     }
@@ -113,15 +131,17 @@ export function AdminPluginConfig() {
       {success && <div className="success" role="status">{success}</div>}
       {unavailable && (
         <div className="notice" role="status">
-          Configuração deste plugin não está disponível neste servidor: a API não encontrou o arquivo{' '}
-          <span className="mono">{selectedPlugin}</span> no disco dela.
+          Configuração deste plugin não está disponível neste servidor: o arquivo de{' '}
+          <span className="mono">{selectedPlugin}</span> não foi encontrado (o plugin está instalado e ligado?).
         </div>
       )}
+      {offline && <div className="notice" role="status">{offline}</div>}
       {loading && <div className="loading" role="status">Carregando configuração…</div>}
 
-      {!loading && !unavailable && selectedPlugin && (
+      {!loading && !unavailable && !offline && selectedPlugin && (
         <section className="admin-card">
           <label htmlFor="cfg-conteudo" className="field-label">{selectedPlugin}</label>
+          {note && <p className="notice">{note}</p>}
           <textarea
             id="cfg-conteudo"
             className="admin-textarea"

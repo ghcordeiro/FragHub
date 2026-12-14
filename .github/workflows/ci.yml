@@ -71,6 +71,24 @@ jobs:
   # ---------------------------------------------------------------------------
   # Job 3: BATS tests (bash installer)
   # ---------------------------------------------------------------------------
+  game-night-agent:
+    name: Agente da noite de jogo (node --test)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Test
+        run: node --test deploy/game-night/*.test.mjs
+
+      - name: ShellCheck (pre.sh, gerar-env.sh)
+        run: shellcheck --severity=error --shell=bash deploy/game-night/*.sh
+
   bats-tests:
     name: BATS installer tests
     runs-on: ubuntu-22.04
@@ -290,6 +308,7 @@ jobs:
     needs:
       - unit-tests
       - shellcheck
+      - game-night-agent
       - bats-tests
       - build
       - format

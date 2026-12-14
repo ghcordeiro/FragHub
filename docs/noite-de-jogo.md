@@ -26,6 +26,8 @@ Depois de ligar, o jogo leva de 2 a 5 minutos para aceitar conexões (mais, se a
 ```
 Portal ──> fraghub-api ──(Bearer)──> fraghub-power (lab, namespace fraghub) ──> API da OCI (START/SOFTSTOP)
 TeamSpeak <──(WebQuery: lista, move, mensagem)── fraghub-power ──(A2S UDP 27015)──> VM do CS2
+Admin → Plugin Config ──> fraghub-api ──> fraghub-power ──(TCP 8090, rede privada, Bearer)──> agente da VM ──> arquivo + RCON
+WeaponPaints da VM ──(TCP 3306, rede privada)──> fraghub-mariadb do lab (banco fraghub_skins) <── fraghub-api (/api/skins)
 ```
 
 - `fraghub-power` mora no repo de infra do lab (não neste repo): um arquivo Node sem dependências, com endpoints
@@ -33,6 +35,14 @@ TeamSpeak <──(WebQuery: lista, move, mensagem)── fraghub-power ──(A2
 - Ele usa um usuário da Oracle que só pode ler e ligar/desligar **essa** instância.
 - A API do FragHub chama o serviço com `GAME_NIGHT_POWER_URL` e `GAME_NIGHT_POWER_TOKEN`. Sem as duas, as rotas
   `/api/game-night/*` respondem 503.
+
+- **Plugin Config** (Admin → Config. de plugins): a API repassa `GET/PUT /api/admin/servers/cs2/config/:plugin` ao
+  `fraghub-power` (`/config/:plugin`), que só fala com a VM se ela estiver `RUNNING` (desligada: 409 e a tela diz
+  "Ligue o servidor para editar"; ligando: 503). Na VM, o `agente.mjs` tem a lista fixa de arquivos (MatchZy,
+  CS2-SimpleAdmin, WeaponPaints), esconde as chaves de banco e aplica pelo RCON. Detalhes e o que o `pre.sh` regrava:
+  [`deploy/game-night/README.md`](../deploy/game-night/README.md#plugin-config-pelo-portal).
+- **Skins** num banco só (`fraghub_skins` no MariaDB do lab): o jogador escolhe no portal e toda VM de jogo lê o
+  mesmo banco. Ver [`deploy/game-night/README.md`](../deploy/game-night/README.md#skins-banco-central-no-lab).
 
 ## Rotas da API
 

@@ -20,6 +20,14 @@ copia o catálogo do pacote do plugin para `/opt/fraghub/state/skins-catalog`, g
 `.env` da API (`api-setup.sh`) e faz o build do portal com `VITE_ENABLE_SKINS=1` (`portal-setup.sh`).
 Sem a flag, nada disso acontece e o portal não mostra a página de skins.
 
+## Lab (banco central)
+
+No lab, `fraghub_skins` fica no `fraghub-mariadb` (o mesmo MariaDB do portal, banco e usuário separados) e todas as
+VMs de jogo leem dele: ver `deploy/game-night/README.md`, seção Skins. A imagem da API já traz o catálogo
+(`assets/skins-catalog`, baixado no build com o sha256 do `versions.lock`) e o `migrar.sh` cria as tabelas `wp_*`
+quando `FRAGHUB_ENABLE_SKINS=1` (usa as mesmas `SKINS_DB_*`). O portal do lab é buildado com `VITE_ENABLE_SKINS=1`
+(workflow `imagens`).
+
 ## Catálogo
 
 Os JSON vêm do diretório `data/` do próprio pacote do WeaponPaints (GPL-3.0), na versão fixada com

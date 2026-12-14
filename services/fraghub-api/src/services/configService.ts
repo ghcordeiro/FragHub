@@ -8,8 +8,80 @@ import { promises as fs } from 'fs';
 import { resolve } from 'path';
 import { Knex } from 'knex';
 import logger from '../logger';
+import { loadEnv } from '../config/env';
 import { PLUGIN_CONFIG_PATHS, SERVER_PLUGINS } from '../config/pluginAllowlist';
 import * as adminService from './adminService';
+
+/**
+ * Servidor de jogo em outra máquina (lab): com GAME_NIGHT_POWER_URL, o arquivo é lido e gravado na VM do CS2
+ * pelo fraghub-power (que fala com o agente da VM). Sem ele, vale o disco local (instalador, tudo na mesma máquina).
+ */
+export function remoteConfigEnabled(): boolean {
+  const env = loadEnv();
+  return !!env.GAME_NIGHT_POWER_URL && !!env.GAME_NIGHT_POWER_TOKEN;
+}
+
+export class RemoteConfigError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface RemoteConfigRead {
+  conteudo: string;
+  nota?: string;
+}
+
+export interface RemoteConfigWrite {
+  salvo: boolean;
+  aplicado: boolean;
+  comando?: string;
+  erro?: string;
+}
+
+/**
+ * GET/PUT /config/:plugin no fraghub-power. Só o slug vai na URL (validado aqui e de novo no power e no agente);
+ * o caminho do arquivo nunca sai do cliente. 409 = VM desligada; 503 = VM ligando (agente ainda não responde).
+ */
+export async function remoteConfig<T>(
+  method: 'GET' | 'PUT',
+  plugin: string,
+  body?: { conteudo: string },
+): Promise<T> {
+  if (!/^[a-z0-9-]{1,40}$/.test(plugin)) throw new RemoteConfigError(404, 'Plugin fora da lista');
+  const env = loadEnv();
+  const res = await fetch(
+    `${env.GAME_NIGHT_POWER_URL!.replace(/\/+$/, '')}/config/${encodeURIComponent(plugin)}`,
+    {
+      method,
+      headers: {
+        authorization: `Bearer ${env.GAME_NIGHT_POWER_TOKEN}`,
+        'content-type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    },
+  ).catch(() => {
+    throw new RemoteConfigError(502, 'Serviço fraghub-power fora do ar');
+  });
+  const json = (await res.json().catch(() => ({}))) as T & { erro?: string };
+  if (res.ok) return json;
+  if (res.status === 409)
+    throw new RemoteConfigError(409, 'Ligue o servidor para editar', 'SERVER_OFF');
+  if (res.status === 503)
+    throw new RemoteConfigError(
+      503,
+      json.erro ?? 'Servidor ligando; tente de novo em instantes',
+      'SERVER_STARTING',
+    );
+  if ([400, 404, 413].includes(res.status))
+    throw new RemoteConfigError(res.status, json.erro ?? `fraghub-power ${res.status}`);
+  throw new RemoteConfigError(502, json.erro ?? `fraghub-power ${res.status}`);
+}
 
 /**
  * Get the allowed file path for a plugin.

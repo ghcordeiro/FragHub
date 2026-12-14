@@ -52,6 +52,10 @@ services:
       FRAGHUB_PROFILES: ${COMPOSE_PROFILES:-}
       FRAGHUB_ADMINS: ${FRAGHUB_ADMINS:-}
       FRAGHUB_SKINS_DB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:?rode ./gerar-env.sh}
+      # Banco das skins: vazio = MariaDB local da VM. No lab, o banco central (fraghub-mariadb, IP do nó pela
+      # rede privada da OCI), o mesmo para todas as VMs e para o portal: ver README, seção Skins.
+      FRAGHUB_SKINS_DB_HOST: ${FRAGHUB_SKINS_DB_HOST:-}
+      FRAGHUB_SKINS_DB_PORT: ${FRAGHUB_SKINS_DB_PORT:-3306}
       FRAGHUB_ADMIN_DB_PASSWORD: ${FRAGHUB_ADMIN_DB_PASSWORD:?rode ./gerar-env.sh}
     volumes:
       - cs2:/home/steam/cs2-dedicated
@@ -93,6 +97,27 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # Plugin Config do portal: o fraghub-power do lab lê e grava as configs dos plugins por aqui (agente.mjs).
+  # Rede do host para o UFW valer (porta publicada pelo Docker passa por fora do UFW). Escuta na 8090; o UFW
+  # só abre para o IP do lab (README, seção "Plugin Config pelo portal"). RCON pelo 127.0.0.1:27015 do host.
+  agente:
+    image: node:24.24.0-alpine
+    container_name: fraghub-agente
+    restart: unless-stopped
+    network_mode: host
+    user: "1000:1000"
+    command: [node, /app/agente.mjs]
+    environment:
+      AGENT_TOKEN: ${FRAGHUB_AGENT_TOKEN:?rode ./gerar-env.sh}
+      CS2_RCONPW: ${CS2_RCONPW:?rode ./gerar-env.sh}
+      PORT: "8090"
+    volumes:
+      - cs2:/cs2
+      - ./agente.mjs:/app/agente.mjs:ro
+    depends_on:
+      volume-init:
+        condition: service_completed_successfully
 
 volumes:
   cs2:  # jogo completo (~60 GB)
