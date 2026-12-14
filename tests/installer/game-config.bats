@@ -157,6 +157,41 @@ load_libs() {
   [ "$status" -ne 0 ]
 }
 
+@test "pre.sh: mantém o que o Plugin Config editou e põe o WeaponPaints no banco central" {
+  local g="${W}/srv" pkgs="${W}/pkgs" lock="${W}/game-night.lock"
+  mkdir -p "${g}/game/csgo" "$pkgs" "${W}/cfg/MatchZy"
+  printf 'Game_LowViolence csgo_lv\n' >"${g}/game/csgo/gameinfo.gi"
+  echo repo >"${W}/cfg/MatchZy/config_override.cfg"
+  mkdir -p "${W}/css/addons/counterstrikesharp/configs"
+  echo '{}' >"${W}/css/addons/counterstrikesharp/configs/core.example.json"
+  (cd "${W}/css" && zip -qr "${pkgs}/css.zip" .)
+  make_zip "${pkgs}/wp.zip" addons/counterstrikesharp/plugins/WeaponPaints/WeaponPaints.dll
+  printf 'counterstrikesharp 1 base %s file://%s/css.zip\nweaponpaints b skins %s file://%s/wp.zip\n' \
+    "$(sha256sum "${pkgs}/css.zip" | cut -d' ' -f1)" "$pkgs" "$(sha256sum "${pkgs}/wp.zip" | cut -d' ' -f1)" "$pkgs" >"$lock"
+  local css="${g}/game/csgo/addons/counterstrikesharp" mz="${g}/game/csgo/cfg/MatchZy/config_override.cfg"
+  local sa="${css}/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json" wp="${css}/configs/plugins/WeaponPaints/WeaponPaints.json"
+  local roda=(env STEAMAPPDIR="$g" FRAGHUB_LOCK="$lock" FRAGHUB_CFG="${W}/cfg" FRAGHUB_ADMIN_DB_PASSWORD=Senha123
+    FRAGHUB_PROFILES=skins FRAGHUB_SKINS_DB_PASSWORD=Skins123 FRAGHUB_SKINS_DB_HOST=10.0.0.193 bash "${REPO}/deploy/game-night/pre.sh")
+  run "${roda[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$mz")" = "repo" ]
+  [ "$(jq -r '.DatabaseHost + ":" + (.DatabasePort|tostring) + " " + .DatabasePassword + " " + .MenuType' "$wp")" = "10.0.0.193:3306 Skins123 selectable" ]
+
+  # Edições do portal: MatchZy com .portal, SimpleAdmin e WeaponPaints com chaves trocadas (até a senha).
+  echo portal >"$mz" && touch "${mz}.portal"
+  jq '.Timezone = "UTC" | .DatabaseConfig.DatabasePassword = "x" | .EnableMetrics = true' "$sa" >"${W}/t" && mv "${W}/t" "$sa"
+  jq '.MenuType = "dynamic" | .DatabaseHost = "mariadb"' "$wp" >"${W}/t" && mv "${W}/t" "$wp"
+  run "${roda[@]}"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$mz")" = "portal" ]
+  [ "$(jq -r '.Timezone + " " + .DatabaseConfig.DatabasePassword + " " + (.EnableMetrics|tostring)' "$sa")" = "UTC Senha123 false" ]
+  [ "$(jq -r '.MenuType + " " + .DatabaseHost' "$wp")" = "dynamic 10.0.0.193" ]
+
+  run env STEAMAPPDIR="$g" FRAGHUB_LOCK="$lock" FRAGHUB_CFG="${W}/cfg" FRAGHUB_ADMIN_DB_PASSWORD=Senha123 \
+    FRAGHUB_PROFILES=skins FRAGHUB_SKINS_DB_PASSWORD=Skins123 FRAGHUB_SKINS_DB_PORT=x bash "${REPO}/deploy/game-night/pre.sh"
+  [ "$status" -ne 0 ]
+}
+
 # ---------------------------------------------------------------------------
 # server cfg, GSLT, MatchZy
 # ---------------------------------------------------------------------------

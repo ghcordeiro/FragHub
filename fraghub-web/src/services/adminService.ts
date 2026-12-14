@@ -101,11 +101,16 @@ export const adminService = {
     return httpClient.get(`/admin/servers/${serverId}/config`)
   },
 
-  getPluginConfig(serverId: string, plugin: string): Promise<{ data: { content: string } }> {
+  // note: aviso do servidor sobre o arquivo (o que é regravado a cada boot e como é aplicado).
+  getPluginConfig(serverId: string, plugin: string): Promise<{ data: { content: string; note?: string } }> {
     return httpClient.get(`/admin/servers/${serverId}/config/${plugin}`)
   },
 
-  savePluginConfig(serverId: string, plugin: string, content: string): Promise<unknown> {
-    return httpClient.patch(`/admin/servers/${serverId}/config/${plugin}`, { content })
+  savePluginConfig(
+    serverId: string,
+    plugin: string,
+    content: string
+  ): Promise<{ data: { success: boolean; applied?: boolean; message?: string; warning?: string } }> {
+    return httpClient.put(`/admin/servers/${serverId}/config/${plugin}`, { content })
   },
 }

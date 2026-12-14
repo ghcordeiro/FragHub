@@ -69,7 +69,14 @@ fraghub_pre() (
   mv "${core}.tmp" "${core}"
 
   # MatchZy: config_override.cfg roda depois do config.cfg e sobrevive a updates do plugin.
-  install -D -m 644 "${cfg_src}/MatchZy/config_override.cfg" "${csgo}/cfg/MatchZy/config_override.cfg"
+  # Editado pelo Plugin Config do portal (agente.mjs grava "<arquivo>.portal"): fica a versão do portal.
+  # Para voltar à do repositório: apague o .portal e reinicie o container.
+  local mz_cfg="${csgo}/cfg/MatchZy/config_override.cfg"
+  if [[ -f "${mz_cfg}.portal" ]]; then
+    log "config_override.cfg do MatchZy editado pelo portal: mantido"
+  else
+    install -D -m 644 "${cfg_src}/MatchZy/config_override.cfg" "${mz_cfg}"
+  fi
   mkdir -p "${csgo}/demos"
   if [[ -n "${FRAGHUB_ADMINS:-}" ]]; then
     jq -n --arg ids "${FRAGHUB_ADMINS}" \
@@ -85,14 +92,16 @@ fraghub_pre() (
 
   # CS2-SimpleAdmin: bans, mutes e logs no MariaDB local (serviço mariadb do compose, sem porta para fora).
   # Métricas e checagem de update desligadas: nada sai da VM. Discord fica vazio (padrão do plugin).
-  # O plugin completa o resto do arquivo com os padrões na primeira carga.
+  # Só DatabaseConfig, EnableMetrics e EnableUpdateCheck são impostos a cada boot; o resto do arquivo (editado pelo
+  # Plugin Config do portal ou completado pelo plugin na primeira carga) é mantido.
   [[ -n "${FRAGHUB_ADMIN_DB_PASSWORD:-}" ]] || { log "FRAGHUB_ADMIN_DB_PASSWORD vazio (rode ./gerar-env.sh)"; exit 1; }
   local sa_cfg="${css}/configs/plugins/CS2-SimpleAdmin"
   mkdir -p "${sa_cfg}"
   (
     umask 077
-    jq -n --arg pw "${FRAGHUB_ADMIN_DB_PASSWORD}" '{
-      ConfigVersion: 25,
+    local f="${sa_cfg}/CS2-SimpleAdmin.json"
+    [[ -s "${f}" ]] || echo '{}' >"${f}"
+    jq --arg pw "${FRAGHUB_ADMIN_DB_PASSWORD}" '{ConfigVersion: 25, Timezone: "America/Sao_Paulo"} + . + {
       DatabaseConfig: {
         DatabaseType: "MySQL",
         DatabaseHost: "mariadb",
@@ -102,9 +111,9 @@ fraghub_pre() (
         DatabaseName: "fraghub_admin"
       },
       EnableMetrics: false,
-      EnableUpdateCheck: false,
-      Timezone: "America/Sao_Paulo"
-    }' >"${sa_cfg}/CS2-SimpleAdmin.json"
+      EnableUpdateCheck: false
+    }' "${f}" >"${f}.tmp"
+    mv "${f}.tmp" "${f}"
   )
   log "config do CS2-SimpleAdmin gravada"
 
@@ -113,20 +122,29 @@ fraghub_pre() (
   local wp_off="${css}/plugins/disabled/WeaponPaints"
   if [[ "${skins}" -eq 1 ]]; then
     [[ -n "${FRAGHUB_SKINS_DB_PASSWORD:-}" ]] || { log "FRAGHUB_SKINS_DB_PASSWORD vazio"; exit 1; }
+    # Banco: o local da VM (serviço mariadb) ou o central do lab (FRAGHUB_SKINS_DB_HOST). Só as chaves Database*
+    # são impostas a cada boot; o resto (editado pelo Plugin Config do portal) é mantido.
+    local wp_host="${FRAGHUB_SKINS_DB_HOST:-mariadb}" wp_port="${FRAGHUB_SKINS_DB_PORT:-3306}"
+    [[ "${wp_port}" =~ ^[0-9]+$ ]] || { log "FRAGHUB_SKINS_DB_PORT inválida"; exit 1; }
     mkdir -p "${css}/configs/plugins/WeaponPaints"
     umask 077
-    jq -n --arg pw "${FRAGHUB_SKINS_DB_PASSWORD}" '{
+    local wp_cfg="${css}/configs/plugins/WeaponPaints/WeaponPaints.json"
+    [[ -s "${wp_cfg}" ]] || echo '{}' >"${wp_cfg}"
+    jq --arg pw "${FRAGHUB_SKINS_DB_PASSWORD}" --arg host "${wp_host}" --argjson port "${wp_port}" '{
       ConfigVersion: 10,
       SkinsLanguage: "pt-BR",
-      DatabaseHost: "mariadb",
-      DatabasePort: 3306,
-      DatabaseUser: "fraghub_skins",
-      DatabasePassword: $pw,
-      DatabaseName: "fraghub_skins",
       CmdRefreshCooldownSeconds: 3,
       Website: "",
       MenuType: "selectable"
-    }' >"${css}/configs/plugins/WeaponPaints/WeaponPaints.json"
+    } + . + {
+      DatabaseHost: $host,
+      DatabasePort: $port,
+      DatabaseUser: "fraghub_skins",
+      DatabasePassword: $pw,
+      DatabaseName: "fraghub_skins"
+    }' "${wp_cfg}" >"${wp_cfg}.tmp"
+    mv "${wp_cfg}.tmp" "${wp_cfg}"
+    log "skins no banco ${wp_host}:${wp_port}"
     log "skins LIGADAS (risco de ban do GSLT; ver README)"
   elif [[ -d "${wp}" ]]; then
     mkdir -p "${css}/plugins/disabled"

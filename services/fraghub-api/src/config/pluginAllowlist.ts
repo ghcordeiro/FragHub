@@ -21,7 +21,9 @@ export const PLUGIN_CONFIG_PATHS: Record<string, string> = {
 /**
  * List of available plugins per server
  */
+// cs2 com GAME_NIGHT_POWER_URL (lab): o agente da VM tem os caminhos (deploy/game-night/agente.mjs).
+// weaponpaints só existe na VM; no instalador fica fora do PLUGIN_CONFIG_PATHS e dá 404.
 export const SERVER_PLUGINS: Record<string, string[]> = {
-  cs2: ['matchzy', 'cs2-simpleadmin'],
+  cs2: ['matchzy', 'cs2-simpleadmin', 'weaponpaints'],
   csgo: ['get5', 'sourcebans', 'rankme'],
 };

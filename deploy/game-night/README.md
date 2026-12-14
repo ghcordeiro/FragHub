@@ -6,7 +6,8 @@ ligada só no domingo. Não depende do instalador do FragHub.
 
 | Arquivo | Para quê |
 |---|---|
-| `docker-compose.yml` | Servidor (`joedwards32/cs2:5.0.1`) e MariaDB local (sem porta para fora da VM) |
+| `docker-compose.yml` | Servidor (`joedwards32/cs2:5.0.1`), MariaDB local (sem porta para fora da VM) e agente do Plugin Config |
+| `agente.mjs` | Lê e grava as configs dos plugins para o portal (via fraghub-power do lab) e aplica pelo RCON |
 | `pre.sh` | Roda no container antes do CS2: instala os plugins do `versions.lock`, liga o Metamod e grava as configs |
 | `versions.lock` | Metamod, CounterStrikeSharp, MatchZy, CS2-SimpleAdmin (e WeaponPaints) com versão, URL e sha256 |
 | `mariadb-init.sh` | Entrypoint do MariaDB: cria/atualiza o banco e o usuário `fraghub_admin` a cada start |
@@ -112,8 +113,9 @@ RCON apontando para `127.0.0.1:27015`.
 O [CS2-SimpleAdmin](https://github.com/daffyyyy/CS2-SimpleAdmin) dá kick, ban, mute, slay e troca de mapa para
 quem está em `FRAGHUB_ADMINS`. Bans, mutes e o histórico ficam no banco `fraghub_admin` do MariaDB local (volume
 `skins-db`, persistente). A senha é `FRAGHUB_ADMIN_DB_PASSWORD` no `.env` (o `gerar-env.sh` gera). A config
-(`configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json`) é regravada pelo `pre.sh` a cada start com métricas e
-checagem de update desligadas e sem webhook do Discord: nada sai da VM. As mensagens saem em pt-BR.
+(`configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json`) passa pelo `pre.sh` a cada start, que impõe o banco e deixa
+métricas e checagem de update desligadas (o resto fica como o Plugin Config do portal gravou); sem webhook do
+Discord: nada sai da VM. As mensagens saem em pt-BR.
 
 No chat use `!comando` (ou `/comando`, que não aparece para os outros); no console ou RCON, `css_comando`.
 Alvo: `#userid` (veja em `!players`) ou parte do nome. Tempo em minutos, `0` = permanente.
@@ -173,26 +175,69 @@ Com 4 OCPU, a parte da VM vai para ~US$ 3/mês. Os 200 GB de block storage do Al
 cobrir o disco, se o lab ARM não estiver usando essa cota. Para parar de pagar o disco: termine
 a instância e apague o boot volume no console.
 
-## Skins (opcional, desligado por padrão)
+## Plugin Config pelo portal
+
+O admin edita as configs dos plugins em **Admin → Config. de plugins** no portal. Caminho:
+portal → `fraghub-api` → `fraghub-power` (lab) → **agente** desta VM (`agente.mjs`, serviço `agente` do compose) →
+arquivo no volume `cs2` + RCON. Com a VM desligada, a tela diz "Ligue o servidor para editar" (409); ligando, 503.
+
+- **Rede:** o agente usa a rede do host (o UFW vale para ele; porta publicada pelo Docker passaria por fora do UFW) e
+  escuta na **8090/tcp**. Só o lab chega nela: regra do UFW `ufw allow from 10.0.0.193 to any port 8090 proto tcp`
+  (IP privado do nó do lab), Security List da subnet da VM com TCP 8090 só de `10.0.0.193/32`, e o caminho entre as
+  duas VCNs é um Local Peering Gateway (nada passa pela internet). Sem a regra do UFW, a porta fica fechada.
+- **Token:** `FRAGHUB_AGENT_TOKEN` no `.env` (o `gerar-env.sh` gera; no lab vem do Infisical, `/fraghub/power`
+  `AGENT_TOKEN`, o mesmo que o fraghub-power usa).
+- **Arquivos (lista fixa no `agente.mjs`; o cliente só escolhe o plugin, nunca o caminho):**
+
+| Plugin | Arquivo | O que o `pre.sh` faz a cada boot | Aplicar depois de salvar |
+|---|---|---|---|
+| `matchzy` | `cfg/MatchZy/config_override.cfg` | copia a versão do repositório, **exceto** se existir `config_override.cfg.portal` (o agente cria ao salvar): aí mantém a do portal | `exec MatchZy/config_override.cfg` |
+| `cs2-simpleadmin` | `configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json` | impõe só `DatabaseConfig`, `EnableMetrics=false` e `EnableUpdateCheck=false`; o resto fica | `css_plugins reload "CS2-SimpleAdmin (RELEASE)"` |
+| `weaponpaints` | `configs/plugins/WeaponPaints/WeaponPaints.json` | impõe só as chaves `Database*`; o resto fica | `css_plugins reload WeaponPaints` |
+
+  O portal não vê nem grava as chaves de banco (o agente tira na leitura e devolve o valor do disco na gravação) e o
+  agente recusa JSON inválido antes de gravar. A gravação é atômica (arquivo `.tmp` + rename, mesmo modo). Se o RCON
+  não responder (servidor ainda subindo), o arquivo fica salvo e a tela avisa que vale no próximo boot.
+- **Voltar o MatchZy à versão do repositório:** `rm game/csgo/cfg/MatchZy/config_override.cfg.portal` no volume
+  (`docker exec fraghub-agente rm /cs2/game/csgo/cfg/MatchZy/config_override.cfg.portal`) e
+  `docker compose restart cs2`.
+- **Logs:** `docker logs fraghub-agente` (uma linha JSON por gravação, sem o conteúdo).
+
+## Skins (banco central no lab)
 
 > **Risco:** WeaponPaints dá skins que o jogador não tem, e isso viola as regras da Valve para
 > servidores. A punição conhecida é o **ban do GSLT e da conta Steam dona do token** (por isso a
 > conta descartável). Os jogadores não instalam nada e as contas deles não estão em jogo.
 
-Para ligar, no `.env` da VM:
+O jogador escolhe as skins no portal (`/skins`) e **todo servidor de jogo usa as mesmas**: existe um banco só,
+`fraghub_skins` no `fraghub-mariadb` do lab, com o usuário `fraghub_skins` (acesso só a esse banco). A API do lab
+(`FRAGHUB_ENABLE_SKINS=1`) grava nele e o WeaponPaints de cada VM lê dele pela rede privada da OCI.
+
+No `.env` da VM:
 
 ```bash
 COMPOSE_PROFILES=skins
+FRAGHUB_SKINS_DB_HOST=10.0.0.193   # IP privado do nó do lab (hostPort do fraghub-mariadb)
+FRAGHUB_SKINS_DB_PORT=3306
+FRAGHUB_SKINS_DB_PASSWORD=...      # Infisical /fraghub/cs2 FRAGHUB_SKINS_DB_PASSWORD (a mesma do lab)
 ```
 
-e `docker compose up -d`. O WeaponPaints usa o mesmo MariaDB (`mariadb:11.4`, só na rede interna), com o banco
-`fraghub_skins` e um usuário `fraghub_skins` com acesso só a ele. O `pre.sh` instala o WeaponPaints,
-grava a config e põe `FollowCS2ServerGuidelines=false` na CounterStrikeSharp. No jogo:
-`!ws`, `!knife`, `!gloves`, `!agents`, `!music`.
+e `docker compose up -d`. O `pre.sh` instala o WeaponPaints, grava o banco na config e põe
+`FollowCS2ServerGuidelines=false` na CounterStrikeSharp. No jogo: `!ws`, `!knife`, `!gloves`, `!agents`, `!music`
+(`!wp` recarrega o que foi escolhido no portal). Sem `FRAGHUB_SKINS_DB_HOST`, o WeaponPaints usa o MariaDB local da
+VM (instalação avulsa, sem o lab).
 
-Para desligar: esvazie `COMPOSE_PROFILES` e rode `docker compose up -d`. O WeaponPaints vai para
-`plugins/disabled` e a trava volta a `true`. O MariaDB continua de pé (o SimpleAdmin usa) e os dados das skins
-ficam no volume `skins-db`.
+- **Tabelas:** o `migrar.sh` da API (initContainer no lab) cria as `wp_*` com o mesmo schema do plugin
+  (`scripts/installer/sql/plugins-cs2/001_weaponpaints.sql`, só `CREATE TABLE IF NOT EXISTS`); o plugin roda o mesmo
+  ao carregar. Banco e usuário são criados pelo MariaDB do lab a cada start (`--init-file`, ver o doc do lab).
+- **Rede:** o `fraghub-mariadb` publica a 3306 só no IP privado do nó (`hostPort` com `hostIP: 10.0.0.193`, nunca
+  pelo Cloudflare Tunnel). A Security List do lab abre TCP 3306 só para a subnet das VMs de jogo (`10.20.1.0/24`) e a
+  NetworkPolicy do banco só aceita os pods do namespace `fraghub` e essa subnet. VM nova na mesma subnet já enxerga.
+- **Catálogo:** a imagem da API traz os `data/*_en.json` do WeaponPaints na versão do `versions.lock` (sha256 conferido
+  no build).
+
+Para desligar: tire `skins` de `COMPOSE_PROFILES` e rode `docker compose up -d`. O WeaponPaints vai para
+`plugins/disabled` e a trava volta a `true`. As escolhas continuam no banco central.
 
 ## Atualizar plugins
 
