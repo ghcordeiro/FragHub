@@ -7,25 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- Voice per team on TeamSpeak 6: when MatchZy starts the knife round, the new CS2 plugin
-  `fraghub-voice` tells the API and each player moves to their team channel ("Time A"/"Time B");
-  everyone goes back to "Lobby" on `series_end`. Off unless `TS_WEBQUERY_URL` and
-  `TS_WEBQUERY_API_KEY` are set. Players link their TeamSpeak UID on the profile page (migration 012),
-  or match by nickname. Spec: `docs/dev/specs/features/voice-teamspeak/spec.md`, ADR 0009.
-- Web portal: ESLint (flat config with `react-hooks` and `jsx-a11y`) and Vitest with Testing
-  Library (loading/error/empty states, mobile menu). Both run in CI.
-- Web portal: `dev/mock-api.mjs`, a fake API for local dev and screenshots (`MOCK_FAIL=1` for errors).
-
-### Fixed
-- Web portal: pages no longer shrink to their content on desktop; no horizontal scroll at 390 px
-  (tables scroll inside their card); no blank line in the home hero.
-- Web portal: error and "nothing here" messages no longer show at the same time.
-- Web portal: mobile menu has `aria-controls`, a Portuguese label, closes on Escape and on navigation.
-- Web portal: React and the router ship in their own chunks and recharts loads only with the ELO
-  chart; the entry chunk went from 328 kB to 16 kB.
-
-## [0.9.0] - 2026-12-12
+## [0.9.0] - 2026-12-14
 
 First tagged release. Everything before this was developed on `main` without tags; that
 untagged history is summarized at the end of this file.
@@ -46,6 +28,14 @@ untagged history is summarized at the end of this file.
   production deps; `.github/dependabot.yml` (#20, #33).
 - `SECURITY.md` (#33), issue and PR templates, `AGENTS.md` for coding agents, screenshots in the
   README (#34 and this release).
+- Voice per team on TeamSpeak 6: when MatchZy starts the knife round, the new CS2 plugin
+  `fraghub-voice` tells the API and each player moves to their team channel ("Time A"/"Time B");
+  everyone goes back to "Lobby" on `series_end`. Off unless `TS_WEBQUERY_URL` and
+  `TS_WEBQUERY_API_KEY` are set. Players link their TeamSpeak UID on the profile page (migration 012),
+  or match by nickname. Spec: `docs/dev/specs/features/voice-teamspeak/spec.md`, ADR 0009.
+- Web portal: ESLint (flat config with `react-hooks` and `jsx-a11y`) and Vitest with Testing
+  Library (loading/error/empty states, mobile menu). Both run in CI.
+- Web portal: `dev/mock-api.mjs`, a fake API for local dev and screenshots (`MOCK_FAIL=1` for errors).
 
 ### Changed
 - SysAdmin panel listens on `127.0.0.1`, `trust proxy` only for loopback, `SYSADMIN_TOKEN`
@@ -65,6 +55,17 @@ untagged history is summarized at the end of this file.
 - CI: orphan gitlink that broke checkout, Prettier, BATS `EUID` test, broken YAML in
   `cs2-plugin-watch.yml` (#20).
 - UFW no longer opens `27015/tcp` (RCON) (#32).
+- Web portal: pages no longer shrink to their content on desktop; no horizontal scroll at 390 px
+  (tables scroll inside their card); no blank line in the home hero.
+- Web portal: error and "nothing here" messages no longer show at the same time.
+- Web portal: mobile menu has `aria-controls`, a Portuguese label, closes on Escape and on navigation.
+- Web portal: React and the router ship in their own chunks and recharts loads only with the ELO
+  chart; the entry chunk went from 328 kB to 16 kB.
+- Installer: migration 011 (HLTV rating, scrims, `queue_sessions.match_format`) was missing from
+  `database-baseline.sh`, so new installs never got it. It now runs before 012 and is idempotent
+  (`ADD COLUMN IF NOT EXISTS`): it no longer fails on the `stats` columns that 006 already creates,
+  and databases where it was applied by hand take it again without error. New
+  `tests/installer/database-migrations.bats` runs against a MariaDB service in CI.
 
 ### Security
 - `npm audit --omit=dev` reports 0 vulnerabilities in the API, SysAdmin and web packages

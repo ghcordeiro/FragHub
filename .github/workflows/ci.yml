@@ -75,6 +75,18 @@ jobs:
     name: BATS installer tests
     runs-on: ubuntu-22.04
 
+    # MariaDB descartavel para tests/installer/database-migrations.bats (mesma serie do Ubuntu 22.04).
+    services:
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
     steps:
       - uses: actions/checkout@v7
 
@@ -82,8 +94,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y bats zip unzip
+          # Cliente mysql ja vem na imagem do runner; sem ele os testes de migracao seriam pulados.
+          mysql --version
 
       - name: Run BATS tests
+        env:
+          FRAGHUB_TEST_DB_HOST: 127.0.0.1
+          FRAGHUB_TEST_DB_PORT: "3306"
+          FRAGHUB_TEST_DB_ROOT_PASSWORD: root
         run: |
           if find tests/installer -name '*.bats' | grep -q .; then
             bats tests/installer/*.bats

@@ -1,24 +1,26 @@
 -- Migration 011: HLTV Rating fields, match_format for queue, scrim system
 -- Requirements: RATING-REQ-001, SCRIM-REQ-001, QUEUE-REQ-009
+-- Idempotente (IF NOT EXISTS, MariaDB): steam_id, team, headshots e mvps ja vem da 006, e ha
+-- instalacoes que rodaram esta migracao a mao antes de ela entrar no database-baseline.sh.
 
 -- 1. Add HLTV Rating fields to stats (per-match)
 ALTER TABLE stats
-  ADD COLUMN headshots  INT NOT NULL DEFAULT 0 AFTER assists,
-  ADD COLUMN mvps       INT NOT NULL DEFAULT 0 AFTER headshots,
-  ADD COLUMN adr        SMALLINT UNSIGNED NULL DEFAULT NULL COMMENT 'Average Damage per Round from MatchZy',
-  ADD COLUMN kast_pct   TINYINT UNSIGNED NULL DEFAULT NULL COMMENT 'KAST percentage (0-100)',
-  ADD COLUMN rating_hltv DECIMAL(4,2) NULL DEFAULT NULL COMMENT 'HLTV Rating 2.0 per match',
-  ADD COLUMN steam_id   VARCHAR(20) NULL DEFAULT NULL COMMENT 'Steam ID for unregistered players',
-  ADD COLUMN team       ENUM('team1','team2') NULL DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS headshots  INT NOT NULL DEFAULT 0 AFTER assists,
+  ADD COLUMN IF NOT EXISTS mvps       INT NOT NULL DEFAULT 0 AFTER headshots,
+  ADD COLUMN IF NOT EXISTS adr        SMALLINT UNSIGNED NULL DEFAULT NULL COMMENT 'Average Damage per Round from MatchZy',
+  ADD COLUMN IF NOT EXISTS kast_pct   TINYINT UNSIGNED NULL DEFAULT NULL COMMENT 'KAST percentage (0-100)',
+  ADD COLUMN IF NOT EXISTS rating_hltv DECIMAL(4,2) NULL DEFAULT NULL COMMENT 'HLTV Rating 2.0 per match',
+  ADD COLUMN IF NOT EXISTS steam_id   VARCHAR(20) NULL DEFAULT NULL COMMENT 'Steam ID for unregistered players',
+  ADD COLUMN IF NOT EXISTS team       ENUM('team1','team2') NULL DEFAULT NULL;
 
 -- 2. Add aggregate HLTV Rating to users
 ALTER TABLE users
-  ADD COLUMN hltv_rating         DECIMAL(4,2) NOT NULL DEFAULT 0.00 AFTER elo_rating,
-  ADD COLUMN hltv_matches_counted INT NOT NULL DEFAULT 0 AFTER hltv_rating;
+  ADD COLUMN IF NOT EXISTS hltv_rating         DECIMAL(4,2) NOT NULL DEFAULT 0.00 AFTER elo_rating,
+  ADD COLUMN IF NOT EXISTS hltv_matches_counted INT NOT NULL DEFAULT 0 AFTER hltv_rating;
 
 -- 3. Add match_format to queue_sessions
 ALTER TABLE queue_sessions
-  ADD COLUMN match_format ENUM('md1','md3') NOT NULL DEFAULT 'md1' AFTER connect_string;
+  ADD COLUMN IF NOT EXISTS match_format ENUM('md1','md3') NOT NULL DEFAULT 'md1' AFTER connect_string;
 
 -- 4. Scrim teams table
 CREATE TABLE IF NOT EXISTS scrim_teams (
