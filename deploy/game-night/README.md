@@ -65,8 +65,9 @@ Com `restart: unless-stopped`, o container volta sozinho a cada boot da VM.
 A senha dos jogadores aparece no fim do `gerar-env.sh`. Para ver de novo:
 `ssh ubuntu@IP grep CS2_PW /opt/FragHub/deploy/game-night/.env`.
 
-Admins do MatchZy (para `.map`, `.start`, `.forceready`): ponha os SteamID64 em `FRAGHUB_ADMINS`
-no `.env`, separados por vírgula, e rode `docker compose up -d`.
+Admins (MatchZy e CounterStrikeSharp com `@css/root`: `.map`, `.start`, `.forceready`, `.restore <rodada>`, `!kick`):
+ponha os SteamID64 em `FRAGHUB_ADMINS` no `.env`, separados por vírgula, e rode `docker compose up -d`.
+Jogadores voltam a rodada atual com `.stop` dos dois times (só se ninguém levou dano).
 
 ## 4. Domingo
 
