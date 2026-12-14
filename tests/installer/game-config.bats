@@ -187,6 +187,19 @@ load_libs() {
   [ "$status" -ne 0 ]
 }
 
+@test "matchzy: knife_override chama o fraghub-voice com o webhook (voz por time)" {
+  load_libs
+  local secret f="${W}/cfg/MatchZy/knife_override.cfg"
+  secret="$(printf 'b%.0s' {1..48})"
+  fraghub_write_matchzy_knife_override "$f" "http://127.0.0.1:3001/api/matches/webhook" "$secret"
+  grep -qx "fraghub_knife_start \"http://127.0.0.1:3001/api/matches/webhook\" \"${secret}\"" "$f"
+  [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")" = "600" ]
+  grep -q 'AddCommand("fraghub_knife_start"' "${REPO}/plugins/cs2/fraghub-voice/src/Plugin.cs"
+  grep -q "event === 'knife_start'" "${REPO}/services/fraghub-api/src/routes/matches.ts"
+  run fraghub_write_matchzy_knife_override "${W}/y.cfg" "http://x" "curto"
+  [ "$status" -ne 0 ]
+}
+
 @test "webhook: rota e header batem com a API" {
   grep -q "'/matches/webhook'" "${REPO}/services/fraghub-api/src/routes/matches.ts"
   grep -q "req.get('x-fraghub-secret')" "${REPO}/services/fraghub-api/src/routes/matches.ts"

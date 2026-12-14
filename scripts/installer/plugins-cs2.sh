@@ -168,6 +168,22 @@ install_fraghub_tags_cs2() {
   install_plugin_marker "$plugin_name"
 }
 
+# fraghub-voice: avisa a API quando o round faca começa (voz por time). Sem config propria:
+# o knife_override.cfg do MatchZy (game-services.sh) chama o comando com a URL e o segredo do webhook.
+install_fraghub_voice_cs2() {
+  local src_dll="${REPO_ROOT}/plugins/cs2/fraghub-voice/bin/Release/net8.0/fraghub-voice.dll"
+  local dst plugin_dir
+  dst="$(fraghub_lgsm_game_csgo_dir)" || fail "game/csgo do LGSM nao encontrado."
+  plugin_dir="${dst}/addons/counterstrikesharp/plugins/fraghub-voice"
+  [[ -f "$src_dll" ]] || fail "DLL fraghub-voice em falta no repositorio: ${src_dll} (compile com dotnet build -c Release)."
+  mkdir -p "$plugin_dir"
+  cp -f "$src_dll" "${plugin_dir}/fraghub-voice.dll"
+  fraghub_chown_game_subtree "$plugin_dir"
+  mkdir -p "${CS2_PLUGIN_ROOT}/fraghub-voice"
+  install_plugin_marker "fraghub-voice"
+  fraghub_log "INFO" "fraghub-voice.dll instalado em ${plugin_dir}/."
+}
+
 install_fraghub_x1draft_cs2() {
   local plugin_name="fraghub-x1draft"
   local marker_dir="${CS2_PLUGIN_ROOT}/${plugin_name}"
@@ -249,6 +265,7 @@ run_plugins_cs2() {
   load_effective_env
   install_fraghub_tags_cs2
   install_fraghub_x1draft_cs2
+  install_fraghub_voice_cs2
 
   verify_base_installation "$dst"
 

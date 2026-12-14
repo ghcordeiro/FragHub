@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Voice per team on TeamSpeak 6: when MatchZy starts the knife round, the new CS2 plugin
+  `fraghub-voice` tells the API and each player moves to their team channel ("Time A"/"Time B");
+  everyone goes back to "Lobby" on `series_end`. Off unless `TS_WEBQUERY_URL` and
+  `TS_WEBQUERY_API_KEY` are set. Players link their TeamSpeak UID on the profile page (migration 012),
+  or match by nickname. Spec: `docs/dev/specs/features/voice-teamspeak/spec.md`, ADR 0009.
 - Web portal: ESLint (flat config with `react-hooks` and `jsx-a11y`) and Vitest with Testing
   Library (loading/error/empty states, mobile menu). Both run in CI.
 - Web portal: `dev/mock-api.mjs`, a fake API for local dev and screenshots (`MOCK_FAIL=1` for errors).

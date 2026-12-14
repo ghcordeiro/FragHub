@@ -13,7 +13,7 @@ import {
   findUserById,
   listPublicPlayersWithStats,
   type PublicListSort,
-  updateUserDisplayName,
+  updateUserProfile,
 } from '../services/userService';
 import { levelFromEloRating } from '../utils/elo';
 
@@ -47,14 +47,30 @@ const listQuerySchema = z.object({
   sort: z.enum(['elo_desc', 'elo_asc', 'name_asc']),
 });
 
-const patchMeSchema = z.object({
-  displayName: z
-    .string()
-    .trim()
-    .min(3, 'displayName must be at least 3 characters')
-    .max(32, 'displayName must be at most 32 characters')
-    .regex(/^[\p{L}\p{N} _.-]+$/u, 'displayName contains invalid characters'),
-});
+const patchMeSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .min(3, 'displayName must be at least 3 characters')
+      .max(32, 'displayName must be at most 32 characters')
+      .regex(/^[\p{L}\p{N} _.-]+$/u, 'displayName contains invalid characters')
+      .optional(),
+    // UID da identidade do TeamSpeak (base64: 28 caracteres no TS3, 44 no TS6). "" ou null desvincula.
+    teamspeakUid: z
+      .union([
+        z.literal(''),
+        z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z0-9+/]{27,43}=$/, 'invalid TeamSpeak UID'),
+      ])
+      .nullable()
+      .optional(),
+  })
+  .refine((d) => d.displayName !== undefined || d.teamspeakUid !== undefined, {
+    message: 'Nothing to update',
+  });
 
 const banBodySchema = z.object({
   reason: z.string().max(500).optional(),
@@ -119,6 +135,7 @@ router.get(
         level: levelFromEloRating(user.elo_rating),
         eloRating: user.elo_rating,
         steamId: user.steam_id,
+        teamspeakUid: user.teamspeak_uid,
         role: user.role,
         createdAt: user.created_at,
         stats: {
@@ -152,7 +169,11 @@ router.patch(
     }
     const uid = req.user!.id;
     try {
-      await updateUserDisplayName(db, uid, parsed.data.displayName);
+      const { displayName, teamspeakUid } = parsed.data;
+      await updateUserProfile(db, uid, {
+        ...(displayName !== undefined && { display_name: displayName }),
+        ...(teamspeakUid !== undefined && { teamspeak_uid: teamspeakUid || null }),
+      });
       const fresh = await findUserById(db, uid);
       if (!fresh) {
         res.status(401).json({ error: 'Unauthorized' });
@@ -164,6 +185,7 @@ router.patch(
         level: levelFromEloRating(fresh.elo_rating),
         eloRating: fresh.elo_rating,
         steamId: fresh.steam_id,
+        teamspeakUid: fresh.teamspeak_uid,
         role: fresh.role,
       });
     } catch (e) {

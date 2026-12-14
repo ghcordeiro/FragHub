@@ -3,6 +3,7 @@ export interface Player {
   name: string
   email?: string
   steamId?: string | null
+  teamspeakUid?: string | null
   avatarUrl?: string | null
   level: number
   elo: number

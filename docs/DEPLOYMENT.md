@@ -237,6 +237,7 @@ sudo nano /opt/fraghub/api/.env
 # JWT_SECRET= (min 32 chars)
 # WEBHOOK_SECRET= (min 32 chars)
 # DISCORD_WEBHOOK_URL= (opcional)
+# TS_WEBQUERY_URL= / TS_WEBQUERY_API_KEY= (opcional, voz no TeamSpeak 6)
 # GOOGLE_OAUTH_CLIENT_ID= (opcional)
 # GOOGLE_OAUTH_CLIENT_SECRET= (opcional)
 ```

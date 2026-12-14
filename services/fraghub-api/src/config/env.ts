@@ -57,6 +57,21 @@ const envSchema = z.object({
       v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
     z.string().optional(),
   ),
+  // Voz (TeamSpeak 6 WebQuery). Sem URL e chave, a voz fica desligada.
+  TS_WEBQUERY_URL: z.preprocess(
+    (v) =>
+      v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+    z.string().url().optional(),
+  ),
+  TS_WEBQUERY_API_KEY: z.preprocess(
+    (v) =>
+      v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+    z.string().optional(),
+  ),
+  TS_SERVER_ID: z.coerce.number().int().positive().default(1),
+  TS_CHANNEL_LOBBY: z.string().min(1).default('Lobby'),
+  TS_CHANNEL_TEAM_A: z.string().min(1).default('Time A'),
+  TS_CHANNEL_TEAM_B: z.string().min(1).default('Time B'),
 });
 
 export type Env = z.infer<typeof envSchema>;

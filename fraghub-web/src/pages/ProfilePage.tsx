@@ -31,6 +31,8 @@ export function ProfilePage() {
   const [isSavingName, setIsSavingName] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [eloHistory, setEloHistory] = useState<EloHistoryEntry[]>([])
+  const [tsUid, setTsUid] = useState('')
+  const [isSavingTs, setIsSavingTs] = useState(false)
 
   // Load player profile and stats once
   useEffect(() => {
@@ -39,6 +41,7 @@ export function ProfilePage() {
         setIsLoading(true)
         const playerData = await playerService.getCurrentPlayer()
         setEditedName(playerData.name)
+        setTsUid(playerData.teamspeakUid ?? '')
         const statsData = await playerService.getPlayerStats(playerData.id)
         setPlayer({
           ...playerData,
@@ -100,6 +103,21 @@ export function ProfilePage() {
       console.error(err)
     } finally {
       setIsSavingName(false)
+    }
+  }
+
+  const handleTeamspeakSave = async () => {
+    if (!player) return
+    setIsSavingTs(true)
+    try {
+      const saved = await playerService.updateTeamspeakUid(tsUid.trim())
+      setPlayer({ ...player, teamspeakUid: saved })
+      setTsUid(saved ?? '')
+      setError(null)
+    } catch {
+      setError('UID do TeamSpeak inválido (copie o identificador único da sua identidade no cliente)')
+    } finally {
+      setIsSavingTs(false)
     }
   }
 
@@ -228,6 +246,29 @@ export function ProfilePage() {
                   </Button>
                 </>
               )}
+            </div>
+
+            <div className={styles.steamSection}>
+              <h3 className={styles.steamTitle}>TeamSpeak</h3>
+              <p className={styles.steamId}>
+                {player.teamspeakUid
+                  ? 'Vinculado: no round faca você vai sozinho para o canal do seu time.'
+                  : 'Cole o identificador único (UID) da sua identidade, nas configurações de identidade do cliente TeamSpeak. Sem UID, usamos seu apelido no TeamSpeak igual ao nome daqui.'}
+              </p>
+              <label htmlFor="ts-uid" className={styles.steamId}>
+                UID do TeamSpeak
+              </label>
+              <input
+                id="ts-uid"
+                className={styles.editInput}
+                type="text"
+                value={tsUid}
+                placeholder="ex.: abc123...="
+                onChange={(e) => setTsUid(e.target.value)}
+              />
+              <Button variant="ghost" size="sm" isLoading={isSavingTs} onClick={handleTeamspeakSave}>
+                Salvar
+              </Button>
             </div>
 
             {eloHistory.length > 0 && (

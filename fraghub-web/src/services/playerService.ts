@@ -7,6 +7,7 @@ interface PlayerProfileApi {
   level: number
   eloRating: number
   steamId: string | null
+  teamspeakUid?: string | null
   role?: string
   createdAt?: string
   stats?: {
@@ -66,6 +67,7 @@ function mapProfileApiToPlayer(p: PlayerProfileApi): Player {
     id: String(p.id),
     name: p.displayName,
     steamId: p.steamId,
+    teamspeakUid: p.teamspeakUid,
     level: p.level,
     elo: p.eloRating,
     totalMatches: played,
@@ -116,6 +118,12 @@ export const playerService = {
   async updatePlayerName(name: string): Promise<Player> {
     const raw = await httpClient.patch<PlayerProfileApi>('/players/me', { displayName: name })
     return mapProfileApiToPlayer(raw)
+  },
+
+  /** UID da identidade do TeamSpeak; '' desvincula. */
+  async updateTeamspeakUid(uid: string): Promise<string | null> {
+    const raw = await httpClient.patch<PlayerProfileApi>('/players/me', { teamspeakUid: uid })
+    return raw.teamspeakUid ?? null
   },
 
   async getPlayerStats(playerId: string): Promise<PlayerStatsApi> {

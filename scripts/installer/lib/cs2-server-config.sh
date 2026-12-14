@@ -69,6 +69,24 @@ fraghub_write_matchzy_override() {
   chmod 600 "$path"
 }
 
+# knife_override.cfg do MatchZy: ao comecar o round faca, o plugin fraghub-voice avisa a API
+# (voz por time). Mesmo URL e segredo do webhook do config_override.cfg.
+# Uso: fraghub_write_matchzy_knife_override <arquivo> <url do webhook> <segredo>
+fraghub_write_matchzy_knife_override() {
+  local path="$1" url="$2" secret="$3"
+  fraghub_cfg_value_ok "$url" && fraghub_cfg_value_ok "$secret" || return 1
+  [[ ${#secret} -ge 32 ]] || return 1
+  mkdir -p "$(dirname "$path")"
+  (
+    umask 077
+    {
+      printf '// FragHub: round faca comecou -> API move cada jogador para o canal de voz do time.\n'
+      printf 'fraghub_knife_start "%s" "%s"\n' "$url" "$secret"
+    } >"$path"
+  )
+  chmod 600 "$path"
+}
+
 # FollowCS2ServerGuidelines no core.json da CounterStrikeSharp. true = trava da Valve ligada (padrão seguro).
 # Uso: fraghub_set_follow_guidelines <pasta addons/counterstrikesharp> true|false
 fraghub_set_follow_guidelines() {
