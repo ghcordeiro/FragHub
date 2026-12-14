@@ -14,6 +14,11 @@ import {
   verifyGoogleAuthCode,
 } from '../services/googleOAuthService';
 import {
+  buildSteamOpenIdRedirectUrl,
+  steamId64FromClaimedId,
+  verifySteamOpenIdAssertion,
+} from '../services/steamOpenIdService';
+import {
   findRefreshByHash,
   hashRefreshToken,
   insertRefreshToken,
@@ -26,6 +31,7 @@ import {
   findUserByEmail,
   findUserByGoogleId,
   findUserById,
+  findUserBySteamId,
   insertUser,
   toPublicUser,
   updateUserGoogleId,
@@ -37,6 +43,7 @@ const ACCESS_EXPIRES_SEC = 15 * 60;
 const OAUTH_ACCESS_EXPIRES_SEC = 30;
 const REFRESH_EXPIRES_SEC = 7 * 24 * 60 * 60;
 const BCRYPT_COST = 12;
+const STEAM_OAUTH_STATE_COOKIE = 'steam_oauth_state';
 
 const passwordSchema = z
   .string()
@@ -86,6 +93,42 @@ function oauthStateCookieOptions(env: ReturnType<typeof loadEnv>): CookieOptions
 }
 
 const INVALID_CREDENTIALS = { error: 'Invalid credentials' };
+
+function firstQuery(v: unknown): string | undefined {
+  if (typeof v === 'string') {
+    return v;
+  }
+  if (Array.isArray(v) && typeof v[0] === 'string') {
+    return v[0];
+  }
+  return undefined;
+}
+
+function queryToUrlSearchParams(query: Request['query']): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [k, raw] of Object.entries(query)) {
+    const v = firstQuery(raw);
+    if (v !== undefined) {
+      params.append(k, v);
+    }
+  }
+  return params;
+}
+
+// Callback do login com Steam: irmão do STEAM_RETURN_URL (.../steam/callback -> .../steam/login/callback).
+// Vem só do env: nunca do Host, Origin, Referer ou query (senão vira open redirect com o token).
+function steamLoginReturnUrl(env: ReturnType<typeof loadEnv>): URL {
+  return new URL('login/callback', env.STEAM_RETURN_URL);
+}
+
+function steamStateCookieOptions(env: ReturnType<typeof loadEnv>): CookieOptions {
+  return {
+    httpOnly: true,
+    secure: env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: steamLoginReturnUrl(env).pathname,
+  };
+}
 
 async function issueSession(
   trx: Knex,
@@ -286,6 +329,98 @@ router.post('/logout', async (req: Request, res: Response, next: NextFunction) =
     res.status(204).send();
   } catch (e) {
     next(e);
+  }
+});
+
+router.get('/steam/login', (_req: Request, res: Response) => {
+  const env = loadEnv();
+  const state = randomBytes(32).toString('hex');
+  const returnTo = steamLoginReturnUrl(env);
+  returnTo.searchParams.set('state', state);
+  const url = buildSteamOpenIdRedirectUrl(returnTo.toString(), env.STEAM_REALM);
+  res.cookie(STEAM_OAUTH_STATE_COOKIE, state, {
+    ...steamStateCookieOptions(env),
+    maxAge: 10 * 60 * 1000,
+  });
+  res.redirect(302, url);
+});
+
+router.get('/steam/login/callback', async (req: Request, res: Response) => {
+  const env = loadEnv();
+  const base = env.FRONTEND_URL.replace(/\/$/, '');
+  const state = firstQuery(req.query.state);
+  const cookieState = req.cookies?.[STEAM_OAUTH_STATE_COOKIE] as string | undefined;
+  res.clearCookie(STEAM_OAUTH_STATE_COOKIE, steamStateCookieOptions(env));
+
+  if (!state || !cookieState || state !== cookieState) {
+    res.redirect(302, `${base}/login?error=steam_oauth_state`);
+    return;
+  }
+
+  const claimedId = firstQuery(req.query['openid.claimed_id']);
+  const steamId = steamId64FromClaimedId(claimedId);
+  if (!steamId) {
+    res.redirect(302, `${base}/login?error=steam_invalid`);
+    return;
+  }
+
+  const validation = await verifySteamOpenIdAssertion(
+    queryToUrlSearchParams(req.query),
+    steamLoginReturnUrl(env).toString(),
+  );
+  if (validation.ok === false) {
+    const code = validation.kind === 'unavailable' ? 'steam_unavailable' : 'steam_invalid';
+    res.redirect(302, `${base}/login?error=${code}`);
+    return;
+  }
+
+  try {
+    const txResult = await db.transaction(
+      async (
+        trx: Knex,
+      ): Promise<
+        | { kind: 'ok'; accessToken: string; rawRefresh: string }
+        | { kind: 'redirect'; query: string }
+      > => {
+        let user = await findUserBySteamId(trx, steamId);
+        if (!user) {
+          const opaque = randomBytes(32).toString('hex');
+          const hash = await bcrypt.hash(opaque, BCRYPT_COST);
+          const id = await insertUser(trx, {
+            email: `steam_${steamId}@steam.local`,
+            password_hash: hash,
+            display_name: `Steam ${steamId.slice(-6)}`,
+            role: 'player',
+            steam_id: steamId,
+          });
+          user = await findUserById(trx, id);
+        }
+        if (!user) {
+          return { kind: 'redirect', query: 'error=steam_oauth_failed' };
+        }
+        const rawRefresh = signRefreshToken(user.id, env.JWT_REFRESH_SECRET, REFRESH_EXPIRES_SEC);
+        await insertRefreshToken(trx, user.id, rawRefresh, 'steam_oauth');
+        const accessToken = signAccessToken(
+          {
+            sub: user.id,
+            email: user.email,
+            role: user.role,
+            displayName: user.display_name,
+          },
+          env.JWT_SECRET,
+          { expiresInSeconds: OAUTH_ACCESS_EXPIRES_SEC },
+        );
+        return { kind: 'ok', accessToken, rawRefresh };
+      },
+    );
+    if (txResult.kind === 'redirect') {
+      res.redirect(302, `${base}/login?${txResult.query}`);
+      return;
+    }
+    res.cookie('refresh_token', txResult.rawRefresh, refreshCookieOptions(env));
+    res.redirect(302, `${base}/auth/callback?token=${encodeURIComponent(txResult.accessToken)}`);
+  } catch {
+    res.redirect(302, `${base}/login?error=steam_oauth_failed`);
   }
 });
 

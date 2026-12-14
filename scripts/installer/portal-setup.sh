@@ -39,7 +39,8 @@ run_portal_setup() {
 
   pushd "$FRAGHUB_WEB_SRC" >/dev/null
   npm ci
-  npm run build
+  # A pagina de skins so entra no portal com FRAGHUB_ENABLE_SKINS=1 (mesma flag da API).
+  VITE_ENABLE_SKINS="${FRAGHUB_ENABLE_SKINS:-0}" npm run build
   popd >/dev/null
 
   [[ -f "${FRAGHUB_WEB_SRC}/dist/index.html" ]] || fail "Build nao gerou dist/index.html."

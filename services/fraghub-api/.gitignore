@@ -1,3 +1,6 @@
 .env
 node_modules/
 dist/
+
+# Catalogo de skins do WeaponPaints: vem do pacote do plugin (ver SKINS.md), nao do repo.
+assets/skins-catalog/

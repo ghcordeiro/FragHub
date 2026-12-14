@@ -22,6 +22,7 @@ FRAGHUB_API_ENV_FILE="${FRAGHUB_API_DIR}/.env"
 FRAGHUB_API_USER="${FRAGHUB_API_USER:-fraghub}"
 FRAGHUB_API_GROUP="${FRAGHUB_API_GROUP:-fraghub}"
 FRAGHUB_API_TEMPLATE_DIR="${FRAGHUB_API_TEMPLATE_DIR:-$(cd "${SCRIPT_DIR}/../.." && pwd)/services/fraghub-api}"
+FRAGHUB_SKINS_CATALOG_DIR="${FRAGHUB_SKINS_CATALOG_DIR:-/opt/fraghub/state/skins-catalog}"
 
 fail() {
   fraghub_fail_actionable "$1" "bash scripts/installer/api-setup.sh"
@@ -102,6 +103,19 @@ sync_api_template() {
   sudo chown -R "${FRAGHUB_API_USER}:${FRAGHUB_API_GROUP}" "$FRAGHUB_API_DIR"
 }
 
+# Skins (WeaponPaints): a API usa o banco e o usuario proprios do plugin (fraghub_skins, criados no
+# plugins-extended-cs2.sh), nunca o fraghub_app, e le o catalogo publicado la. Sem skins, nada vai pro .env.
+skins_env_lines() {
+  [[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" ]] || return 0
+  printf 'FRAGHUB_ENABLE_SKINS=1\n'
+  printf 'SKINS_DB_HOST=127.0.0.1\n'
+  printf 'SKINS_DB_PORT=3306\n'
+  printf 'SKINS_DB_NAME=%s\n' "${FRAGHUB_SKINS_DB_NAME:-fraghub_skins}"
+  printf 'SKINS_DB_USER=%s\n' "${FRAGHUB_SKINS_DB_USER:-fraghub_skins}"
+  printf 'SKINS_DB_PASSWORD=%s\n' "${FRAGHUB_SKINS_DB_PASSWORD}"
+  printf 'SKINS_CATALOG_PATH=%s\n' "${FRAGHUB_SKINS_CATALOG_DIR}"
+}
+
 write_environment_files() {
   local db_host db_user db_password db_name tmp_env tmp_example jwt_secret jwt_refresh frontend_url google_redirect google_id google_secret
   local steam_state steam_realm steam_return
@@ -170,6 +184,10 @@ write_environment_files() {
     fraghub_log "WARN" "Google OAuth ausente no effective.env; placeholders escritos em ${FRAGHUB_API_ENV_FILE}. Edite antes de usar GET /auth/google."
   fi
 
+  if [[ "${FRAGHUB_ENABLE_SKINS:-0}" == "1" && -z "${FRAGHUB_SKINS_DB_PASSWORD:-}" ]]; then
+    fail "FRAGHUB_ENABLE_SKINS=1 sem FRAGHUB_SKINS_DB_PASSWORD (rode secrets.sh de novo)."
+  fi
+
   tmp_env="$(mktemp)"
   umask 077
   {
@@ -194,6 +212,7 @@ write_environment_files() {
     if [[ -n "${FRAGHUB_DISCORD_WEBHOOK_URL:-}" ]]; then
       printf 'DISCORD_WEBHOOK_URL=%s\n' "${FRAGHUB_DISCORD_WEBHOOK_URL}"
     fi
+    skins_env_lines
     # Voz no TeamSpeak (TS_*): configurada a mao no .env; preservada entre execucoes.
     if [[ -f "$FRAGHUB_API_ENV_FILE" ]]; then
       grep -E '^TS_[A-Z_]+=' "$FRAGHUB_API_ENV_FILE" 2>/dev/null || true
@@ -225,6 +244,12 @@ WEBHOOK_SECRET=<min_32_chars_random_for_match_webhook>
 # DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
 # TS_WEBQUERY_URL=http://127.0.0.1:10080
 # TS_WEBQUERY_API_KEY=<teamspeak_webquery_key_scope_write>
+# Skins (WeaponPaints), so com FRAGHUB_ENABLE_SKINS=1 no instalador (risco de ban do GSLT):
+# FRAGHUB_ENABLE_SKINS=1
+# SKINS_DB_NAME=fraghub_skins
+# SKINS_DB_USER=fraghub_skins
+# SKINS_DB_PASSWORD=<senha_do_usuario_fraghub_skins>
+# SKINS_CATALOG_PATH=/opt/fraghub/state/skins-catalog
 EOF
   sudo install -o "${FRAGHUB_API_USER}" -g "${FRAGHUB_API_GROUP}" -m 644 "$tmp_example" "${FRAGHUB_API_DIR}/.env.example"
   rm -f "$tmp_example"

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '@/hooks/useSession'
+import { SKINS_ENABLED } from '@/services/http'
 import styles from './NavBar.module.css'
 
 const PUBLIC_NAV_LINKS = [
@@ -10,6 +11,7 @@ const PUBLIC_NAV_LINKS = [
 
 const AUTH_NAV_LINKS = [
   { to: '/queue', label: 'Fila' },
+  ...(SKINS_ENABLED ? [{ to: '/skins', label: 'Skins' }] : []),
 ]
 
 export function NavBar() {

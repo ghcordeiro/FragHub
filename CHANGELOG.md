@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Skins page in the portal (`/skins`) to pick weapon skins, gloves, agents and MVP music for the
+  WeaponPaints plugin. Optional and off by default, like the plugin: the API answers
+  `404 SKINS_DISABLED` on `/api/skins/*` unless `FRAGHUB_ENABLE_SKINS=1`, and the page and menu
+  link only exist in a portal built with `VITE_ENABLE_SKINS=1`. Spec: `services/fraghub-api/SKINS.md`.
+- API reads and writes the `wp_*` tables in the plugin's own `fraghub_skins` database, with the
+  `fraghub_skins` user (no access to the API tables). The installer writes `SKINS_DB_*` to the API
+  `.env` and copies the catalog JSON from the pinned WeaponPaints package; nothing is vendored in the repo.
+- Sign in with Steam (`/api/auth/steam/login`), creating the account on first login.
+- `docs/desenho-instalador-windows.md`: design proposal for a Windows installer (not implemented).
+
+### Fixed
+- Portal crashed after login (`user.name` undefined in the nav bar): the API now also returns
+  `name` and `steamId` in the user object.
+
+### Security
+- Steam OpenID responses are checked before trusting `claimed_id`, for both linking and login:
+  `return_to` must be our callback with the same `state`, `op_endpoint` must be Steam,
+  `claimed_id`/`identity`/`return_to`/`response_nonce` must be signed, and the nonce must be fresh
+  and unused; only then `check_authentication`. Before, an assertion issued for another site was accepted.
+
 ## [0.9.0] - 2026-12-14
 
 First tagged release. Everything before this was developed on `main` without tags; that

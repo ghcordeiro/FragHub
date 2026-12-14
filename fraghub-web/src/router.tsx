@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom'
 import { Layout } from '@/components/Layout'
 import { AdminLayout } from '@/components/AdminLayout'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { SKINS_ENABLED } from '@/services/http'
 
 export const router = createBrowserRouter([
   {
@@ -49,6 +50,15 @@ export const router = createBrowserRouter([
         path: '/queue',
         lazy: () => import('@/pages/QueuePage').then((m) => ({ Component: m.QueuePage })),
       },
+      // Skins são opcionais (risco de ban do GSLT): a rota só existe no build com VITE_ENABLE_SKINS=1.
+      ...(SKINS_ENABLED
+        ? [
+            {
+              path: '/skins',
+              lazy: () => import('@/pages/SkinsPage').then((m) => ({ Component: m.SkinsPage })),
+            },
+          ]
+        : []),
       {
         path: '*',
         element: <NotFoundPage />,

@@ -15,4 +15,6 @@ export interface AuthResponse {
 export interface ApiError {
   error: string
   statusCode: number
+  /** Códigos de domínio opcionais devolvidos pela API (ex.: STEAM_REQUIRED). */
+  code?: string
 }

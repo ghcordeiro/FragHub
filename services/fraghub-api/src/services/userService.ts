@@ -50,6 +50,7 @@ export async function insertUser(
     display_name: string;
     role: string;
     google_id?: string | null;
+    steam_id?: string | null;
   },
 ): Promise<number> {
   const [insertId] = await trx('users').insert({
@@ -58,6 +59,7 @@ export async function insertUser(
     display_name: row.display_name,
     role: row.role,
     google_id: row.google_id ?? null,
+    steam_id: row.steam_id ?? null,
   });
   return Number(insertId);
 }
@@ -230,6 +232,9 @@ export function toPublicUser(u: UserRow) {
     id: u.id,
     email: u.email,
     displayName: u.display_name,
+    // O portal lê `name` e `steamId` (fraghub-web/src/types/auth.ts); sem eles o NavBar quebra no login.
+    name: u.display_name,
+    steamId: u.steam_id ?? null,
     role: u.role,
   };
 }

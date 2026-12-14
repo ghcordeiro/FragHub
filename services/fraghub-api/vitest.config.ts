@@ -25,10 +25,10 @@ export default defineConfig({
         // Routes and DB-backed services (admin, matches, players, queue, steam) have no
         // tests yet; raise these numbers with every PR that adds route tests
         // (supertest + mocked db) until the original 55/60/50/55 target is back.
-        lines: 20,
-        functions: 30,
-        branches: 18,
-        statements: 20,
+        lines: 30,
+        functions: 40,
+        branches: 25,
+        statements: 30,
       },
     },
   },

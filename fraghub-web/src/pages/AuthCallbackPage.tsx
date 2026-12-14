@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { AUTH_BASE_URL } from '@/services/http'
 import { useSessionStore } from '@/store'
 import type { AuthResponse } from '@/types/auth'
 
@@ -19,7 +20,7 @@ export function AuthCallbackPage() {
         window.history.replaceState({}, document.title, window.location.pathname)
 
         // Call refresh to get user data
-        fetch(`${import.meta.env.VITE_API_URL}/auth/refresh`, {
+        fetch(`${AUTH_BASE_URL}/refresh`, {
           method: 'POST',
           credentials: 'include',
         })
