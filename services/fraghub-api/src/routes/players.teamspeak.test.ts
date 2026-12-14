@@ -38,7 +38,7 @@ const AUTH = `Bearer ${signAccessToken(
 )}`;
 const uid = (n: number) => `${String(n).padStart(27, 'A')}=`;
 
-const patch = (body: unknown) =>
+const patch = (body: object) =>
   request(app).patch('/api/players/me').set('Authorization', AUTH).send(body);
 
 beforeEach(() => {
