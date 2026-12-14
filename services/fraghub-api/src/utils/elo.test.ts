@@ -113,7 +113,7 @@ describe('ELO System', () => {
       testElos.forEach((elo) => {
         const level = levelFromEloRating(elo);
         expect(level).toBeGreaterThanOrEqual(prevLevel);
-        prevLevel = level;
+        prevLevel = level!;
       });
     });
   });

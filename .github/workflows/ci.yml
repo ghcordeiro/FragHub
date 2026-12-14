@@ -114,6 +114,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Typecheck (src + testes)
+        run: npm run typecheck
+
       - name: Build TypeScript
         run: npm run build
 
@@ -171,7 +174,7 @@ jobs:
         run: npm ci
 
       - name: TypeScript check
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Lint (ESLint)
         run: npm run lint
@@ -204,6 +207,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Typecheck (client + server + testes)
+        run: npm run typecheck
 
       - name: Test
         run: npm test
