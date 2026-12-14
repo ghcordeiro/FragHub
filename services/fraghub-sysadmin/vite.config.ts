@@ -17,7 +17,8 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        // Node server default (PORT=8081, binds 127.0.0.1); 8080 is the Nginx port in production.
+        target: 'http://127.0.0.1:8081',
         changeOrigin: true,
       },
     },

@@ -51,7 +51,7 @@ O `tsconfig.json` deve ter `strict: true`, `target: "ES2022"`, `module: "commonj
 ESLint configurado com `@typescript-eslint/recommended` e regra `no-console` como `warn`. Prettier configurado com `singleQuote: true`, `trailingComma: "all"`, `semi: true`, `printWidth: 100`. Scripts `lint` e `format` disponiveis no `package.json`.
 
 ### APISETUP-REQ-005 - Dependencias do Projeto
-O `package.json` deve incluir as seguintes dependencias de producao: `express`, `knex`, `mysql2`, `dotenv`, `zod`, `cors`, `helmet`. Dependencias de desenvolvimento: `typescript`, `@types/express`, `@types/node`, `@types/cors`, `ts-node`, `nodemon`, `eslint`, `@typescript-eslint/parser`, `@typescript-eslint/eslint-plugin`, `prettier`. Scripts obrigatorios: `build`, `start`, `dev`, `lint`, `format`.
+O `package.json` deve incluir as seguintes dependencias de producao: `express`, `knex`, `mysql2`, `dotenv`, `zod`, `cors`, `helmet`. Dependencias de desenvolvimento: `typescript`, `@types/express`, `@types/node`, `@types/cors`, `tsx` (o `npm run dev` roda `tsx watch src/index.ts`), `eslint`, `@typescript-eslint/parser`, `@typescript-eslint/eslint-plugin`, `prettier`. Scripts obrigatorios: `build`, `start`, `dev`, `lint`, `format`.
 
 ### APISETUP-REQ-006 - Arquivo .env e .env.example
 O arquivo `.env` deve conter no minimo: `PORT` (default 3001), `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `NODE_ENV`. Os valores de `DB_*` devem ser lidos do state file do installer — nunca hardcoded. O arquivo deve ter permissoes `600` com dono `fraghub:fraghub`. O `.env.example` deve conter as mesmas chaves com valores placeholder (sem dados sensiveis) e ser versionado no repositorio.
