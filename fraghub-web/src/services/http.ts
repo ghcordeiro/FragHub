@@ -1,6 +1,18 @@
 import { useSessionStore } from '@/store'
 import type { ApiError } from '@/types/auth'
 
+// Um único refresh em voo: várias chamadas com 401 ao mesmo tempo esperam o mesmo resultado.
+// Refresh em paralelo gira o token várias vezes e a API trata como reuso e derruba a sessão.
+let refreshInFlight: Promise<Response> | null = null
+function refreshOnce(): Promise<Response> {
+  refreshInFlight ??= fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' }).finally(
+    () => {
+      refreshInFlight = null
+    },
+  )
+  return refreshInFlight.then((r) => r.clone())
+}
+
 function normalizeApiBase(rawBase: string): string {
   const trimmed = rawBase.replace(/\/+$/, '')
   if (trimmed.endsWith('/api')) {
@@ -55,10 +67,7 @@ class HttpClient {
 
       if (response.status === 401 && !alreadyRefreshed) {
         try {
-          const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
-            method: 'POST',
-            credentials: 'include',
-          })
+          const refreshResponse = await refreshOnce()
 
           if (refreshResponse.ok) {
             const refreshData = (await refreshResponse.json()) as { accessToken: string }
