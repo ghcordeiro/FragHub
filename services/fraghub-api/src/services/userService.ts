@@ -9,10 +9,20 @@ export type UserRow = {
   elo_rating: number;
   google_id: string | null;
   steam_id: string | null;
+  /** UIDs do TeamSpeak separados por vírgula (ver teamspeakUids). */
   teamspeak_uid: string | null;
   banned_at: Date | string | null;
   banned_reason: string | null;
 };
+
+/** users.teamspeak_uid guarda os UIDs separados por vírgula (UID é base64, sem vírgula). */
+export function teamspeakUids(coluna: string | null | undefined): string[] {
+  return (coluna ?? '').split(',').filter(Boolean);
+}
+
+export function teamspeakUidColumn(uids: string[]): string | null {
+  return uids.length > 0 ? uids.join(',') : null;
+}
 
 export type PublicListSort = 'elo_desc' | 'elo_asc' | 'name_asc';
 
