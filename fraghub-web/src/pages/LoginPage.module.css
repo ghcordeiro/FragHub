@@ -77,6 +77,29 @@
   background: var(--surface-container-high);
 }
 
+.steamBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-sm);
+  width: 100%;
+  padding: 10px var(--sp-md);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: #ffffff;
+  background: #171a21;
+  border: 1px solid #2a475e;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+.steamBtn:hover {
+  background: #1b2838;
+}
+
 .footer {
   text-align: center;
   font-family: var(--font-body);

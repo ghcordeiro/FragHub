@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useSessionStore } from '@/store'
-import { httpClient } from '@/services/http'
+import { AUTH_BASE_URL, httpClient } from '@/services/http'
 import type { AuthResponse } from '@/types/auth'
 import { InputField, ErrorAlert, Button } from '@/components/ui'
 import styles from './LoginPage.module.css'
@@ -15,6 +15,21 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const oauthError = searchParams.get('error')
+    if (!oauthError) return
+    const messages: Record<string, string> = {
+      steam_oauth_state: 'Falha de segurança ao validar login da Steam. Tente novamente.',
+      steam_invalid: 'Resposta inválida da Steam.',
+      steam_unavailable: 'Steam indisponível no momento. Tente novamente em instantes.',
+      steam_oauth_failed: 'Não foi possível concluir o login com Steam.',
+      oauth_state: 'Falha de segurança no login social. Tente novamente.',
+      oauth_account_conflict: 'Conta social já vinculada a outro usuário.',
+      oauth_failed: 'Não foi possível concluir o login social.',
+    }
+    setError(messages[oauthError] ?? 'Não foi possível concluir o login social.')
+  }, [searchParams])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -68,10 +83,16 @@ export function LoginPage() {
         <div className={styles.divider}>ou</div>
 
         <a
-          href={`${import.meta.env.VITE_API_URL}/auth/google`}
+          href={`${AUTH_BASE_URL}/google`}
           className={styles.googleBtn}
         >
           Entrar com Google
+        </a>
+        <a
+          href={`${AUTH_BASE_URL}/steam/login`}
+          className={styles.steamBtn}
+        >
+          Entrar com Steam
         </a>
 
         <p className={styles.footer}>

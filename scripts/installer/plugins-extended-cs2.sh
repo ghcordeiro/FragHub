@@ -31,6 +31,7 @@ FRAGHUB_DEMOS_CS2_DIR="${FRAGHUB_DEMOS_CS2_DIR:-/opt/fraghub/demos/cs2}"
 FRAGHUB_STATE_DIR="${FRAGHUB_STATE_DIR:-/opt/fraghub/state}"
 FRAGHUB_MATCHZY_HOOK_FILE="${FRAGHUB_MATCHZY_HOOK_FILE:-${FRAGHUB_STATE_DIR}/matchzy-on-match-end.cfg}"
 FRAGHUB_CS2_MANIFEST="${FRAGHUB_CS2_MANIFEST:-${FRAGHUB_STATE_DIR}/plugins-cs2.json}"
+FRAGHUB_SKINS_CATALOG_DIR="${FRAGHUB_SKINS_CATALOG_DIR:-${FRAGHUB_STATE_DIR}/skins-catalog}"
 FRAGHUB_DB_APP_DEFAULTS="${FRAGHUB_DB_APP_DEFAULTS:-${INPUT_DIR}/mysql-app.cnf}"
 FRAGHUB_DB_SKINS_DEFAULTS="${FRAGHUB_DB_SKINS_DEFAULTS:-${INPUT_DIR}/mysql-skins.cnf}"
 FRAGHUB_DB_NAME="${FRAGHUB_DB_NAME:-fraghub_db}"
@@ -191,6 +192,17 @@ print(json.dumps({
   chmod 600 "$path"
 }
 
+# O portal le o catalogo (skins_en.json etc.) do mesmo pacote que o servidor usa: nada copiado no
+# repo e sempre na versao do versions.lock. So en e pt-BR (o data/ inteiro tem ~70 MB em 28 linguas).
+publish_skins_catalog() {
+  local src="$1/plugins/WeaponPaints/data"
+  [[ -f "${src}/skins_en.json" ]] || fail "Catalogo do WeaponPaints ausente em ${src}."
+  mkdir -p "$FRAGHUB_SKINS_CATALOG_DIR"
+  cp "$src"/*_en.json "$FRAGHUB_SKINS_CATALOG_DIR"/
+  cp "$src"/*_pt-BR.json "$FRAGHUB_SKINS_CATALOG_DIR"/ 2>/dev/null || true
+  chmod -R a+rX "$FRAGHUB_SKINS_CATALOG_DIR"
+}
+
 # Sem skins: o WeaponPaints de uma instalacao anterior vai para plugins/disabled (a CSS ignora essa pasta).
 disable_weaponpaints() {
   local css="$1"
@@ -342,6 +354,7 @@ verify_installation() {
 
   count="$(mysql --defaults-extra-file="$FRAGHUB_DB_SKINS_DEFAULTS" --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${FRAGHUB_SKINS_DB_NAME}' AND table_name IN ('wp_player_skins','wp_player_knife','wp_player_gloves','wp_player_agents','wp_player_music','wp_player_pins');")"
   [[ "$count" == "6" ]] || fail "Tabelas do WeaponPaints incompletas em ${FRAGHUB_SKINS_DB_NAME} (esperadas 6)."
+  [[ -f "${FRAGHUB_SKINS_CATALOG_DIR}/skins_en.json" ]] || fail "Catalogo de skins nao publicado em ${FRAGHUB_SKINS_CATALOG_DIR}."
 }
 
 run_plugins_extended_cs2() {
@@ -381,6 +394,7 @@ run_plugins_extended_cs2() {
   fi
 
   configure_demo_recorder
+  if skins_enabled; then publish_skins_catalog "$css"; fi
   write_manifest
   fraghub_chown_game_tree "$css"
   verify_installation

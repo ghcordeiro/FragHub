@@ -9,6 +9,7 @@ import { ErrorAlert } from '@/components/ui'
 import { playerService } from '@/services/playerService'
 import type { EloHistoryEntry } from '@/services/playerService'
 import { adminService } from '@/services/adminService'
+import { AUTH_BASE_URL } from '@/services/http'
 import { useSessionStore } from '@/store'
 import type { Player, MatchRecord } from '@/types/player'
 import styles from './ProfilePage.module.css'
@@ -133,8 +134,7 @@ export function ProfilePage() {
   }
 
   const handleSteamLink = () => {
-    const base = import.meta.env.VITE_API_URL || ''
-    const url = new URL('/auth/steam/link', base || window.location.origin)
+    const url = new URL(`${AUTH_BASE_URL}/steam/link`, window.location.origin)
     if (accessToken) url.searchParams.set('token', accessToken)
     window.location.href = url.toString()
   }

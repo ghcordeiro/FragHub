@@ -124,11 +124,19 @@ vi.mock('../db', () => {
   };
 });
 
+// OpenID da Steam mockado: a validação de verdade tem teste próprio em steamOpenIdService.test.ts.
+const steamVerify = vi.hoisted(() => ({ result: { ok: true } as { ok: boolean; kind?: string } }));
+vi.mock('../services/steamOpenIdService', async (orig) => {
+  const real = await orig<typeof import('../services/steamOpenIdService')>();
+  return { ...real, verifySteamOpenIdAssertion: vi.fn(async () => steamVerify.result) };
+});
+
 // ---------------------------------------------------------------------------
 // Import auth router AFTER mocks are set up
 // ---------------------------------------------------------------------------
 
 import authRouter from './auth';
+import { verifySteamOpenIdAssertion } from '../services/steamOpenIdService';
 
 const app = express();
 app.use(express.json());
@@ -244,6 +252,9 @@ describe('POST /auth/login', () => {
     expect(res.status).toBe(200);
     expect(res.body).toHaveProperty('accessToken');
     expect(res.body.user.email).toBe('bob@example.com');
+    // Formato que o portal usa (User.name / User.steamId).
+    expect(res.body.user.name).toBe('bob');
+    expect(res.body.user.steamId).toBeNull();
   });
 
   it('sets refresh_token cookie on login', async () => {
@@ -286,5 +297,71 @@ describe('POST /auth/refresh', () => {
       .post('/auth/refresh')
       .set('Cookie', 'refresh_token=not-a-valid-jwt');
     expect(res.status).toBe(401);
+  });
+});
+
+describe('Steam login (OpenID 2.0)', () => {
+  const STEAM_ID = '76561197960265728';
+  const LOGIN_CALLBACK = 'http://127.0.0.1:3001/auth/steam/login/callback';
+
+  function callbackQuery(state: string) {
+    const claimed = `https://steamcommunity.com/openid/id/${STEAM_ID}`;
+    return {
+      state,
+      'openid.mode': 'id_res',
+      'openid.claimed_id': claimed,
+      'openid.identity': claimed,
+      'openid.return_to': `${LOGIN_CALLBACK}?state=${state}`,
+    };
+  }
+
+  it('GET /steam/login uses only env URLs (ignores frontend query, Host and Origin)', async () => {
+    const res = await request(app)
+      .get('/auth/steam/login?frontend=https://evil.example')
+      .set('Host', 'evil.example')
+      .set('Origin', 'https://evil.example');
+    expect(res.status).toBe(302);
+    const loc = new URL(res.headers.location as string);
+    expect(loc.origin + loc.pathname).toBe('https://steamcommunity.com/openid/login');
+    expect(loc.searchParams.get('openid.realm')).toBe('http://127.0.0.1:3001');
+    const returnTo = new URL(loc.searchParams.get('openid.return_to')!);
+    expect(returnTo.origin + returnTo.pathname).toBe(LOGIN_CALLBACK);
+    expect(res.headers.location).not.toContain('evil');
+    const cookies = res.headers['set-cookie'] as unknown as string[];
+    expect(cookies.some((c) => c.startsWith('steam_oauth_state=') && c.includes('HttpOnly'))).toBe(
+      true,
+    );
+  });
+
+  it('callback rejects a state that does not match the cookie', async () => {
+    const res = await request(app)
+      .get('/auth/steam/login/callback')
+      .query(callbackQuery('aaa'))
+      .set('Cookie', 'steam_oauth_state=bbb');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toBe('http://127.0.0.1:5173/login?error=steam_oauth_state');
+    expect(verifySteamOpenIdAssertion).not.toHaveBeenCalled();
+  });
+
+  it('callback with a valid assertion creates the user and redirects to FRONTEND_URL', async () => {
+    steamVerify.result = { ok: true };
+    const res = await request(app)
+      .get('/auth/steam/login/callback')
+      .query({ ...callbackQuery('s1'), frontend: 'https://evil.example' })
+      .set('Cookie', 'steam_oauth_state=s1');
+    expect(res.status).toBe(302);
+    expect(res.headers.location).toMatch(/^http:\/\/127\.0\.0\.1:5173\/auth\/callback\?token=/);
+    expect(vi.mocked(verifySteamOpenIdAssertion).mock.calls[0]![1]).toBe(LOGIN_CALLBACK);
+    expect(ctx.users.find((u) => u.steam_id === STEAM_ID)).toBeDefined();
+  });
+
+  it('callback with an assertion Steam rejects creates nothing', async () => {
+    steamVerify.result = { ok: false, kind: 'invalid' };
+    const res = await request(app)
+      .get('/auth/steam/login/callback')
+      .query(callbackQuery('s2'))
+      .set('Cookie', 'steam_oauth_state=s2');
+    expect(res.headers.location).toBe('http://127.0.0.1:5173/login?error=steam_invalid');
+    expect(ctx.users).toHaveLength(0);
   });
 });

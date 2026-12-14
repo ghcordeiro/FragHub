@@ -9,6 +9,7 @@ import authRouter from './routes/auth';
 import liveRouter from './routes/live';
 import matchesRouter from './routes/matches';
 import playersRouter from './routes/players';
+import skinsRouter from './routes/skins';
 import steamRouter from './routes/steam';
 import createQueueRouter from './routes/queue';
 import * as queueService from './services/queueService';
@@ -38,6 +39,7 @@ app.use('/api/auth', steamRouter);
 app.use('/api', liveRouter);
 app.use('/api', matchesRouter);
 app.use('/api', playersRouter);
+app.use('/api/skins', skinsRouter);
 app.use('/api/queue', (_req, _res, next) => {
   next();
 });

@@ -88,7 +88,7 @@ router.get('/steam/callback', async (req: Request, res: Response, next: NextFunc
   }
 
   const openidParams = queryToUrlSearchParams(req.query);
-  const validation = await verifySteamOpenIdAssertion(openidParams);
+  const validation = await verifySteamOpenIdAssertion(openidParams, env.STEAM_RETURN_URL);
   if (validation.ok === false) {
     if (validation.kind === 'unavailable') {
       res.status(503).json({ error: 'Servico Steam temporariamente indisponivel' });

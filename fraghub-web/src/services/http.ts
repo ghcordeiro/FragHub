@@ -1,7 +1,19 @@
 import { useSessionStore } from '@/store'
 import type { ApiError } from '@/types/auth'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000'
+function normalizeApiBase(rawBase: string): string {
+  const trimmed = rawBase.replace(/\/+$/, '')
+  if (trimmed.endsWith('/api')) {
+    return trimmed
+  }
+  return `${trimmed}/api`
+}
+
+const RAW_API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3001'
+export const API_BASE_URL = normalizeApiBase(RAW_API_BASE_URL)
+export const AUTH_BASE_URL = `${API_BASE_URL}/auth`
+// Igual ao FRAGHUB_ENABLE_SKINS da API; o instalador passa no build do portal.
+export const SKINS_ENABLED = import.meta.env.VITE_ENABLE_SKINS === '1'
 
 interface RequestOptions {
   method?: string
@@ -71,8 +83,12 @@ class HttpClient {
         }
         try {
           const clone = response.clone()
-          const data = await clone.json()
-          error = data as ApiError
+          const data = (await clone.json()) as Partial<ApiError> & Record<string, unknown>
+          error = {
+            error: typeof data.error === 'string' ? data.error : 'Unauthorized',
+            statusCode: 401,
+            ...(typeof data.code === 'string' ? { code: data.code } : {}),
+          }
         } catch {
           // body not JSON
         }
@@ -86,8 +102,12 @@ class HttpClient {
         }
 
         try {
-          const data = await response.json()
-          error = data as ApiError
+          const data = (await response.json()) as Partial<ApiError> & Record<string, unknown>
+          error = {
+            error: typeof data.error === 'string' ? data.error : response.statusText || 'Unknown error',
+            statusCode: response.status,
+            ...(typeof data.code === 'string' ? { code: data.code } : {}),
+          }
         } catch {
           // Failed to parse error response
         }
