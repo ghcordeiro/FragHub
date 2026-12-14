@@ -27,6 +27,7 @@ import {
   revokeAllForUser,
   revokeRefreshByHash,
   revokeRefreshForDevice,
+  withinReuseGrace,
 } from '../services/refreshTokenService';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../services/tokenService';
 import {
@@ -284,7 +285,8 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
           }
           return { ok: false };
         }
-        if (row.revoked_at) {
+        const reusedInGrace = row.revoked_at !== null && withinReuseGrace(row.revoked_at);
+        if (row.revoked_at && !reusedInGrace) {
           await revokeAllForUser(trx, row.user_id);
           return { ok: false };
         }
@@ -292,7 +294,10 @@ router.post('/refresh', refreshLimiter, async (req: Request, res: Response, next
           await revokeRefreshByHash(trx, tokenHash);
           return { ok: false };
         }
-        await revokeRefreshByHash(trx, tokenHash);
+        // Reuso dentro da margem não renova revoked_at, senão a janela nunca fecha.
+        if (!reusedInGrace) {
+          await revokeRefreshByHash(trx, tokenHash);
+        }
         const user = await findUserById(trx, row.user_id);
         if (!user) {
           return { ok: false };

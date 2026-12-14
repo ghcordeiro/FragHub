@@ -300,6 +300,31 @@ describe('POST /auth/refresh', () => {
   });
 });
 
+describe('POST /auth/refresh: margem de reuso', () => {
+  async function loginCookie(): Promise<string> {
+    await createUser('dave@example.com', 'ValidPass1');
+    const res = await request(app)
+      .post('/auth/login')
+      .send({ email: 'dave@example.com', password: 'ValidPass1' });
+    const rt = (res.get('Set-Cookie') as string[]).find((c) => c.startsWith('refresh_token='))!;
+    return rt.split(';')[0];
+  }
+
+  // Um login só: o rate limit de login barra um segundo no mesmo arquivo.
+  it('aceita token rotacionado há até 10 s e recusa depois disso', async () => {
+    const cookie = await loginCookie();
+    const row = Object.values(ctx.tokens)[0];
+
+    row.revoked_at = new Date(Date.now() - 60_000);
+    expect((await request(app).post('/auth/refresh').set('Cookie', cookie)).status).toBe(401);
+
+    row.revoked_at = new Date(Date.now() - 3_000);
+    const res = await request(app).post('/auth/refresh').set('Cookie', cookie);
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('accessToken');
+  });
+});
+
 describe('Steam login (OpenID 2.0)', () => {
   const STEAM_ID = '76561197960265728';
   const LOGIN_CALLBACK = 'http://127.0.0.1:3001/api/auth/steam/login/callback';

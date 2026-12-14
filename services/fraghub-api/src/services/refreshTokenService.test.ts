@@ -3,6 +3,7 @@ import {
   hashRefreshToken,
   insertRefreshToken,
   revokeRefreshByHash,
+  withinReuseGrace,
   revokeAllForUser,
   revokeRefreshForDevice,
   findRefreshByHash,
@@ -126,5 +127,14 @@ describe('findRefreshByHash', () => {
 
     const result = await findRefreshByHash(trxFn, 'nonexistent');
     expect(result).toBeUndefined();
+  });
+});
+
+describe('withinReuseGrace', () => {
+  it('vale até 10 s depois da revogação', () => {
+    const now = 1_000_000;
+    expect(withinReuseGrace(new Date(now - 10_000), now)).toBe(true);
+    expect(withinReuseGrace(new Date(now - 10_001), now)).toBe(false);
+    expect(withinReuseGrace(new Date(now + 5_000), now)).toBe(false);
   });
 });
