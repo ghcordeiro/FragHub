@@ -15,9 +15,22 @@ const envSchema = z
     DB_PASSWORD: z.string().min(1),
     JWT_SECRET: z.string().min(32),
     JWT_REFRESH_SECRET: z.string().min(32),
-    GOOGLE_CLIENT_ID: z.string().min(1),
-    GOOGLE_CLIENT_SECRET: z.string().min(1),
-    GOOGLE_REDIRECT_URI: z.string().url(),
+    // Login com Google é opcional: sem os três, /api/auth/google volta ao login com error=google_disabled.
+    GOOGLE_CLIENT_ID: z.preprocess(
+      (v) =>
+        v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+      z.string().optional(),
+    ),
+    GOOGLE_CLIENT_SECRET: z.preprocess(
+      (v) =>
+        v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+      z.string().optional(),
+    ),
+    GOOGLE_REDIRECT_URI: z.preprocess(
+      (v) =>
+        v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
+      z.string().url().optional(),
+    ),
     FRONTEND_URL: z.string().url(),
     STEAM_REALM: z.string().url(),
     STEAM_RETURN_URL: z.string().url(),

@@ -27,6 +27,7 @@ export function LoginPage() {
       oauth_state: 'Falha de segurança no login social. Tente novamente.',
       oauth_account_conflict: 'Conta social já vinculada a outro usuário.',
       oauth_failed: 'Não foi possível concluir o login social.',
+      google_disabled: 'Login com Google ainda não está ligado neste servidor. Entre com a Steam.',
     }
     setError(messages[oauthError] ?? 'Não foi possível concluir o login social.')
   }, [searchParams])

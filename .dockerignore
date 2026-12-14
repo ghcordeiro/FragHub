@@ -1,0 +1,7 @@
+# Contexto das imagens (raiz do repo): só o que os Dockerfiles copiam importa.
+**/node_modules
+**/dist
+**/coverage
+**/.env
+.git
+.claude

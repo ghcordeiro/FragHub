@@ -6,7 +6,7 @@ import {
   verifySteamOpenIdAssertion,
 } from './steamOpenIdService';
 
-const RETURN_TO = 'http://127.0.0.1:3001/auth/steam/login/callback';
+const RETURN_TO = 'http://127.0.0.1:3001/api/auth/steam/login/callback';
 
 /** Resposta `id_res` como a Steam manda de volta para o callback (query inteira). */
 function assertion(overrides: Record<string, string> = {}, state = 'abc123'): URLSearchParams {

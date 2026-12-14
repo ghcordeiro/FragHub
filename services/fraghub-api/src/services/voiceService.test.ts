@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { balanceTeams } from './queueService';
 import { createTeamSpeakProvider, TeamSpeakError } from './teamspeakVoice';
 import {
@@ -219,22 +221,31 @@ describe('voltarAoLobby', () => {
 });
 
 describe('createTeamSpeakProvider (WebQuery)', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  // Servidor HTTP de verdade: o cliente usa node:http (o fetch recusa a porta 10080 da WebQuery).
+  let server: http.Server;
+  let responder: (url: string) => unknown = () => ({});
+  let calls: string[] = [];
+  let ts: ReturnType<typeof createTeamSpeakProvider>;
 
-  function stubFetch(responder: (url: string) => unknown) {
-    const calls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string, init: RequestInit) => {
-        calls.push(url);
-        expect((init.headers as Record<string, string>)['x-api-key']).toBe('k');
-        return { status: 200, json: async () => responder(url) } as Response;
-      }),
-    );
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      expect(req.headers['x-api-key']).toBe('k');
+      calls.push(req.url ?? '');
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(responder(req.url ?? '')));
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const { port } = server.address() as AddressInfo;
+    ts = createTeamSpeakProvider({ url: `http://127.0.0.1:${port}/`, apiKey: 'k', serverId: 1 });
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  function stubFetch(r: (url: string) => unknown) {
+    responder = r;
+    calls = [];
     return calls;
   }
   const ok = (body: unknown[]) => ({ body, status: { code: 0, message: 'ok' } });
-  const ts = createTeamSpeakProvider({ url: 'http://ts:10080/', apiKey: 'k', serverId: 1 });
 
   it('garantirCanais cria só os que faltam', async () => {
     const calls = stubFetch((url) =>
@@ -248,7 +259,7 @@ describe('createTeamSpeakProvider (WebQuery)', () => {
       ['Time A', '2'],
       ['Time B', '3'],
     ]);
-    expect(calls[0]).toBe('http://ts:10080/1/channellist');
+    expect(calls[0]).toBe('/1/channellist');
     expect(calls[1]).toContain('/1/channelcreate?channel_name=Time+A&channel_flag_permanent=1');
   });
 
