@@ -75,7 +75,8 @@ Jogadores voltam a rodada atual com `.stop` dos dois times (só se ninguém levo
 Backup de rodada: o compose sobe o CS2 com `-allow_round_backup_files` (via `CS2_ADDITIONAL_ARGS`). Desde o
 update de out/2026, sem essa opção o `mp_backup_round_auto` não grava os `matchzy_<id>_<mapa>_round<N>.txt` em
 `game/csgo/` e o `.restore <rodada>` falha com `... is missing or incomplete`. Para mais argumentos, ponha
-`CS2_ADDITIONAL_ARGS=...` no `.env`: eles são somados a esse.
+`CS2_ADDITIONAL_ARGS=...` no `.env`: eles são somados a esse. O backup `round<N>` é o placar depois de N rodadas; o MatchZy só grava o
+`.json` dele quando a rodada seguinte começa, então `.restore N` só funciona a partir daí.
 
 ## 4. Domingo
 
