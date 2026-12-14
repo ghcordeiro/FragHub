@@ -206,7 +206,7 @@ export async function getQueueStatus(userId: string, knex: Knex): Promise<QueueS
   const allPlayers = await knex('queue_players as qp')
     .join('users as u', 'qp.user_id', 'u.id')
     .where('qp.queue_session_id', queueSessionId)
-    .select('qp.*', 'u.id', 'u.displayName', 'u.elo_rating', 'u.role');
+    .select('qp.*', 'u.id', 'u.display_name as displayName', 'u.elo_rating', 'u.role');
 
   const position = allPlayers.findIndex((p) => p.user_id === userId) + 1;
   const totalInQueue = allPlayers.length;
@@ -305,7 +305,7 @@ export async function balanceTeams(
   // Fetch user ELO ratings
   const users = await knex('users')
     .whereIn('id', userIds)
-    .select('id', 'elo_rating', 'displayName');
+    .select('id', 'elo_rating', 'display_name as displayName');
 
   const userMap = new Map(users.map((u) => [u.id, u]));
 
@@ -441,7 +441,7 @@ export async function advanceQueueState(
     const allPlayers = await knex('queue_players as qp')
       .join('users as u', 'qp.user_id', 'u.id')
       .where('qp.queue_session_id', queueSessionId)
-      .select('qp.team_assignment', 'u.id', 'u.displayName', 'u.elo_rating');
+      .select('qp.team_assignment', 'u.id', 'u.display_name as displayName', 'u.elo_rating');
 
     const teamA = allPlayers.filter((p: any) => p.team_assignment === 'TEAM_A');
     const teamB = allPlayers.filter((p: any) => p.team_assignment === 'TEAM_B');

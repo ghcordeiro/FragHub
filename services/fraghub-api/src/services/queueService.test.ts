@@ -57,6 +57,8 @@ describe('Queue Service', () => {
       expect(teamA.concat(teamB).sort()).toEqual(userIds.sort());
       expect(avgEloA).toBeGreaterThan(0);
       expect(avgEloB).toBeGreaterThan(0);
+      // users não tem displayName: a coluna é display_name (o 500 do /queue/status no lab).
+      expect(knex.select).toHaveBeenCalledWith('id', 'elo_rating', 'display_name as displayName');
     });
 
     it('should throw error if not exactly 10 players', async () => {
