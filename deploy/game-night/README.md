@@ -72,6 +72,11 @@ Admins (MatchZy, CounterStrikeSharp e CS2-SimpleAdmin com `@css/root`: `.map`, `
 vírgula, e rode `docker compose up -d`. Comandos na seção [Admin (CS2-SimpleAdmin)](#admin-cs2-simpleadmin).
 Jogadores voltam a rodada atual com `.stop` dos dois times (só se ninguém levou dano).
 
+Backup de rodada: o compose sobe o CS2 com `-allow_round_backup_files` (via `CS2_ADDITIONAL_ARGS`). Desde o
+update de out/2026, sem essa opção o `mp_backup_round_auto` não grava os `matchzy_<id>_<mapa>_round<N>.txt` em
+`game/csgo/` e o `.restore <rodada>` falha com `... is missing or incomplete`. Para mais argumentos, ponha
+`CS2_ADDITIONAL_ARGS=...` no `.env`: eles são somados a esse.
+
 ## 4. Domingo
 
 No dia a dia quem liga é o portal (página **Noite de jogo**) ou o canal **▶ Ligar servidor** do TeamSpeak, com
