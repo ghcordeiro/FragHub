@@ -3,17 +3,18 @@
 # (scripts/installer/lib/plugin-lock.sh). Os dois baixam, conferem o sha256 e extraem em game/csgo.
 # Grupo "base" sempre entra. Grupo "skins" só entra com skins ligadas
 # (COMPOSE_PROFILES=skins no Docker, FRAGHUB_ENABLE_SKINS=1 no instalador).
-# Grupo "extended" só o instalador usa.
+# Grupo "extended" só o instalador usa. O instalador ignora a coluna grupo e instala pelo nome.
 # O workflow cs2-plugin-watch abre PR quando sai release nova (scripts/ci/bump-plugin-lock.py).
-# A ordem importa: Metamod antes da CounterStrikeSharp, e as dependências antes do WeaponPaints.
+# A ordem importa: Metamod antes da CounterStrikeSharp, e AnyBaseLib, PlayerSettings e MenuManager
+# (dependências do CS2-SimpleAdmin e do WeaponPaints) antes dos dois.
 # Para atualizar: troque versão, URL e sha256 juntos (sha256: shasum -a 256 <arquivo>).
 #
 # nome           versão       grupo  sha256                                                            url
 metamod          2.0.0.1494   base   5f9bd83abd8a3188e048c1c6ff6c4e8fee50ec2e982f6dd277262c3e8c5b7881  https://github.com/alliedmodders/metamod-source/releases/download/2.0.0.1494/mmsource-2.0.0-git1494-linux.tar.gz
 counterstrikesharp 1.0.381    base   3de07c58ebc152dc4121e45c6cd58622566df2146ae6ccf134f6b44aa339782a  https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.381/counterstrikesharp-with-runtime-linux-1.0.381.zip
 matchzy          0.9.3        base   f5b7d59097f87e5136f37cbf22fb0aff9c6f72067b2ceef532cbd972cd5c60a3  https://github.com/shobhit-pathak/MatchZy/releases/download/0.9.3/MatchZy-0.9.3.zip
-anybaselib       0.9.4        skins  ab3190f43d7afc95d609bbb755279552fba0283ce0a2681c371601a4bd7867ff  https://github.com/NickFox007/AnyBaseLibCS2/releases/download/0.9.4/AnyBaseLib.zip
-playersettings   0.9.4        skins  6d6645f728dbe07ca37264ab55f228ab4dcb3740cba02c52fbb27ef15faed0ac  https://github.com/NickFox007/PlayerSettingsCS2/releases/download/0.9.4/PlayerSettings.zip
-menumanager      1.4.1        skins  2ae011c6cebe3ca279d3cb5d15a568f13ae63398be82a98bd65e204a043a13b3  https://github.com/NickFox007/MenuManagerCS2/releases/download/1.4.1/MenuManager.zip
+anybaselib       0.9.4        base   ab3190f43d7afc95d609bbb755279552fba0283ce0a2681c371601a4bd7867ff  https://github.com/NickFox007/AnyBaseLibCS2/releases/download/0.9.4/AnyBaseLib.zip
+playersettings   0.9.4        base   6d6645f728dbe07ca37264ab55f228ab4dcb3740cba02c52fbb27ef15faed0ac  https://github.com/NickFox007/PlayerSettingsCS2/releases/download/0.9.4/PlayerSettings.zip
+menumanager      1.4.1        base   2ae011c6cebe3ca279d3cb5d15a568f13ae63398be82a98bd65e204a043a13b3  https://github.com/NickFox007/MenuManagerCS2/releases/download/1.4.1/MenuManager.zip
+simpleadmin      build-1.9.1  base   f4d4e2304396a2529b5d472f0bf7c42066237b4eaa1fc031bc93eeb11821b0bb  https://github.com/daffyyyy/CS2-SimpleAdmin/releases/download/build-1.9.1/CS2-SimpleAdmin-1.9.1.zip
 weaponpaints     build-484    skins  43ffa596aa969f72b5db5339a307c0f0da60596d1a6cc0e8d1fe5db2327ca3c8  https://github.com/Nereziel/cs2-WeaponPaints/releases/download/build-484/WeaponPaints.zip
-simpleadmin      build-1.9.1  extended f4d4e2304396a2529b5d472f0bf7c42066237b4eaa1fc031bc93eeb11821b0bb  https://github.com/daffyyyy/CS2-SimpleAdmin/releases/download/build-1.9.1/CS2-SimpleAdmin-1.9.1.zip

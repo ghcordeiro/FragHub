@@ -131,6 +131,32 @@ load_libs() {
   [ "$status" -eq 0 ]
 }
 
+@test "pre.sh: extrai CS2-SimpleAdmin em addons/ e grava a config com o MariaDB local" {
+  local g="${W}/srv" pkgs="${W}/pkgs" lock="${W}/game-night.lock"
+  mkdir -p "${g}/game/csgo" "$pkgs" "${W}/cfg/MatchZy"
+  printf 'Game_LowViolence csgo_lv\n' >"${g}/game/csgo/gameinfo.gi"
+  echo x >"${W}/cfg/MatchZy/config_override.cfg"
+  # core.example.json precisa ser JSON válido (o pre.sh passa ele pelo jq).
+  mkdir -p "${W}/css/addons/counterstrikesharp/configs"
+  echo '{}' >"${W}/css/addons/counterstrikesharp/configs/core.example.json"
+  (cd "${W}/css" && zip -qr "${pkgs}/css.zip" .)
+  make_zip "${pkgs}/sa.zip" counterstrikesharp/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.dll
+  printf 'counterstrikesharp 1 base %s file://%s/css.zip\nsimpleadmin b base %s file://%s/sa.zip\nx 1 extended %s file://%s/nao.zip\n' \
+    "$(sha256sum "${pkgs}/css.zip" | cut -d' ' -f1)" "$pkgs" "$(sha256sum "${pkgs}/sa.zip" | cut -d' ' -f1)" "$pkgs" \
+    "$(printf '0%.0s' {1..64})" "$pkgs" >"$lock"
+  run env STEAMAPPDIR="$g" FRAGHUB_LOCK="$lock" FRAGHUB_CFG="${W}/cfg" FRAGHUB_ADMIN_DB_PASSWORD=Senha123 \
+    bash "${REPO}/deploy/game-night/pre.sh"
+  [ "$status" -eq 0 ]
+  local css="${g}/game/csgo/addons/counterstrikesharp" cfg
+  [ -f "${css}/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.dll" ]
+  cfg="${css}/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json"
+  [ "$(jq -r '.DatabaseConfig | .DatabaseType + " " + .DatabaseHost + " " + .DatabaseName + " " + .DatabasePassword' "$cfg")" = "MySQL mariadb fraghub_admin Senha123" ]
+  [ "$(jq '.EnableMetrics or .EnableUpdateCheck' "$cfg")" = "false" ]
+  [ "$(stat -c %a "$cfg" 2>/dev/null || stat -f %Lp "$cfg")" = "600" ]
+  run env STEAMAPPDIR="$g" FRAGHUB_LOCK="$lock" FRAGHUB_CFG="${W}/cfg" bash "${REPO}/deploy/game-night/pre.sh"
+  [ "$status" -ne 0 ]
+}
+
 # ---------------------------------------------------------------------------
 # server cfg, GSLT, MatchZy
 # ---------------------------------------------------------------------------

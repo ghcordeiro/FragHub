@@ -25,7 +25,7 @@ rand() { LC_ALL=C tr -dc "$2" </dev/urandom | head -c "$1" || true; }
 
 # Senha dos jogadores: curta e fácil de digitar no console.
 [[ -n "$(get_var CS2_PW)" ]] || set_var CS2_PW "$(rand 8 'a-km-z2-9')"
-for v in CS2_RCONPW TV_PW FRAGHUB_SKINS_DB_PASSWORD; do
+for v in CS2_RCONPW TV_PW FRAGHUB_SKINS_DB_PASSWORD FRAGHUB_ADMIN_DB_PASSWORD; do
   [[ -n "$(get_var "$v")" ]] || set_var "$v" "$(rand 32 'A-Za-z0-9')"
 done
 
