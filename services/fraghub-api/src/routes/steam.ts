@@ -8,6 +8,7 @@ import {
   steamId64FromClaimedId,
   verifySteamOpenIdAssertion,
 } from '../services/steamOpenIdService';
+import { applySteamProfile, fetchSteamProfile } from '../services/steamProfileService';
 import {
   newSteamLinkNonce,
   signSteamLinkState,
@@ -99,6 +100,7 @@ router.get('/steam/callback', async (req: Request, res: Response, next: NextFunc
   }
 
   const userId = payload.userId;
+  const steamProfile = await fetchSteamProfile(steamId);
   try {
     await db.transaction(async (trx) => {
       const me = await findUserById(trx, userId);
@@ -113,6 +115,7 @@ router.get('/steam/callback', async (req: Request, res: Response, next: NextFunc
         throw Object.assign(new Error('already_linked'), { code: 'ALREADY_LINKED' });
       }
       await updateUserSteamId(trx, userId, steamId);
+      await applySteamProfile(trx, userId, steamProfile);
     });
     res.redirect(302, `${base}/players/me?steam_linked=1`);
   } catch (e) {

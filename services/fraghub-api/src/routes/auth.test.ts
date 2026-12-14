@@ -130,6 +130,11 @@ vi.mock('../services/steamOpenIdService', async (orig) => {
   const real = await orig<typeof import('../services/steamOpenIdService')>();
   return { ...real, verifySteamOpenIdAssertion: vi.fn(async () => steamVerify.result) };
 });
+// Perfil Steam sem rede: o parser tem teste próprio em steamProfileService.test.ts.
+vi.mock('../services/steamProfileService', async (orig) => {
+  const real = await orig<typeof import('../services/steamProfileService')>();
+  return { ...real, fetchSteamProfile: vi.fn(async () => ({})) };
+});
 
 // ---------------------------------------------------------------------------
 // Import auth router AFTER mocks are set up

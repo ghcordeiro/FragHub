@@ -7,6 +7,7 @@ interface PlayerProfileApi {
   level: number
   eloRating: number
   steamId: string | null
+  avatarUrl?: string | null
   teamspeakUids?: string[]
   role?: string
   createdAt?: string
@@ -67,6 +68,7 @@ function mapProfileApiToPlayer(p: PlayerProfileApi): Player {
     id: String(p.id),
     name: p.displayName,
     steamId: p.steamId,
+    avatarUrl: p.avatarUrl ?? null,
     teamspeakUids: p.teamspeakUids ?? [],
     level: p.level,
     elo: p.eloRating,
@@ -124,6 +126,14 @@ export const playerService = {
   async updateTeamspeakUids(uids: string[]): Promise<string[]> {
     const raw = await httpClient.patch<PlayerProfileApi>('/players/me', { teamspeakUids: uids })
     return raw.teamspeakUids ?? []
+  },
+
+  /** Busca de novo nome e foto do perfil Steam vinculado. */
+  async syncSteamProfile(): Promise<{ displayName: string; avatarUrl: string | null }> {
+    return httpClient.post<{ displayName: string; avatarUrl: string | null }>(
+      '/players/me/steam-sync',
+      {},
+    )
   },
 
   async getPlayerStats(playerId: string): Promise<PlayerStatsApi> {

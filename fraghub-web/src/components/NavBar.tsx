@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useSession } from '@/hooks/useSession'
+import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { SKINS_ENABLED } from '@/services/http'
 import styles from './NavBar.module.css'
 
@@ -70,7 +71,9 @@ export function NavBar() {
                   `${styles.btnGhost}${isActive ? ` ${styles.active}` : ''}`
                 }
                 title={user.name}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
+                {user.avatarUrl && <PlayerAvatar avatarUrl={user.avatarUrl} name={user.name} size={20} />}
                 {user.name.length > 18 ? `${user.name.slice(0, 16)}…` : user.name}
               </NavLink>
               {user.role === 'admin' && (

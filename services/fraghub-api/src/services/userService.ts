@@ -5,6 +5,7 @@ export type UserRow = {
   email: string;
   password_hash: string;
   display_name: string;
+  avatar_url?: string | null;
   role: string;
   elo_rating: number;
   google_id: string | null;
@@ -29,6 +30,7 @@ export type PublicListSort = 'elo_desc' | 'elo_asc' | 'name_asc';
 export type PublicPlayerListRow = {
   id: number;
   display_name: string;
+  avatar_url: string | null;
   steam_id: string | null;
   elo_rating: number;
   kills: number;
@@ -140,7 +142,7 @@ export async function listPublicPlayersWithStats(
   const order = orderClausePublicList(opts.sort);
   const [rows] = (await trx.raw(
     `
-    SELECT u.id, u.display_name, u.steam_id, u.elo_rating,
+    SELECT u.id, u.display_name, u.avatar_url, u.steam_id, u.elo_rating,
            COALESCE(st.kills, 0) AS kills,
            COALESCE(st.deaths, 0) AS deaths,
            COALESCE(st.assists, 0) AS assists,
@@ -167,6 +169,7 @@ export async function listPublicPlayersWithStats(
 export type PublicProfileRow = {
   id: number;
   display_name: string;
+  avatar_url: string | null;
   role: string;
   steam_id: string | null;
   teamspeak_uid: string | null;
@@ -186,7 +189,16 @@ export async function findPublicProfileById(
   id: number,
 ): Promise<{ user: PublicProfileRow; stats: PublicProfileStats } | undefined> {
   const user = await trx<PublicProfileRow>('users')
-    .select('id', 'display_name', 'role', 'steam_id', 'teamspeak_uid', 'elo_rating', 'created_at')
+    .select(
+      'id',
+      'display_name',
+      'avatar_url',
+      'role',
+      'steam_id',
+      'teamspeak_uid',
+      'elo_rating',
+      'created_at',
+    )
     .where({ id })
     .whereNull('banned_at')
     .first();
@@ -245,6 +257,7 @@ export function toPublicUser(u: UserRow) {
     // O portal lê `name` e `steamId` (fraghub-web/src/types/auth.ts); sem eles o NavBar quebra no login.
     name: u.display_name,
     steamId: u.steam_id ?? null,
+    avatarUrl: u.avatar_url ?? null,
     role: u.role,
   };
 }

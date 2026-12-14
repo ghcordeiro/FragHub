@@ -13,6 +13,7 @@ interface PlayersListApiRow {
   level: number
   eloRating: number
   steamId: string | null
+  avatarUrl?: string | null
   stats: { wins: number; losses: number; kdr: number }
 }
 
@@ -29,6 +30,7 @@ function mapListRowToPlayer(r: PlayersListApiRow): Player {
     id: String(r.id),
     name: r.displayName,
     steamId: r.steamId,
+    avatarUrl: r.avatarUrl ?? null,
     level: r.level,
     elo: r.eloRating,
     totalMatches: played,
