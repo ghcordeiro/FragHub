@@ -197,6 +197,7 @@ apply_migrations() {
 008|queue_players|${FRAGHUB_DB_MIGRATIONS_DIR}/008_queue_players.sql
 009|elo_history|${FRAGHUB_DB_MIGRATIONS_DIR}/009_elo_history.sql
 010|admin_panel|${FRAGHUB_DB_MIGRATIONS_DIR}/010_admin_panel.sql
+011|hltv_rating_scrims|${FRAGHUB_DB_MIGRATIONS_DIR}/011_hltv_rating_scrims.sql
 012|users_teamspeak_uid|${FRAGHUB_DB_MIGRATIONS_DIR}/012_users_teamspeak_uid.sql
 EOF
 }
