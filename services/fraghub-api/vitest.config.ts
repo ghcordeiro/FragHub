@@ -20,13 +20,15 @@ export default defineConfig({
       ],
       thresholds: {
         // shortcut: floor of the measured coverage (Dec 2026), not the 55/60 target.
+        // Re-measured on vitest 5: its v8 remapping counts branches/functions of untested
+        // files, so the same tests read lower than on vitest 2 (was 24/53/65/24).
         // Routes and DB-backed services (admin, matches, players, queue, steam) have no
         // tests yet; raise these numbers with every PR that adds route tests
         // (supertest + mocked db) until the original 55/60/50/55 target is back.
-        lines: 24,
-        functions: 53,
-        branches: 65,
-        statements: 24,
+        lines: 20,
+        functions: 30,
+        branches: 18,
+        statements: 20,
       },
     },
   },
