@@ -15,6 +15,7 @@ import {
   type GoogleConfig,
   verifyGoogleAuthCode,
 } from '../services/googleOAuthService';
+import { applySteamProfile, fetchSteamProfile } from '../services/steamProfileService';
 import {
   buildSteamOpenIdRedirectUrl,
   steamId64FromClaimedId,
@@ -383,6 +384,8 @@ router.get('/steam/login/callback', async (req: Request, res: Response) => {
     res.redirect(302, `${base}/login?error=${code}`);
     return;
   }
+  // Fora da transação: até 5 s de rede; falha da Steam vira {} e o login segue.
+  const steamProfile = await fetchSteamProfile(steamId);
 
   try {
     const txResult = await db.transaction(
@@ -408,6 +411,8 @@ router.get('/steam/login/callback', async (req: Request, res: Response) => {
         if (!user) {
           return { kind: 'redirect', query: 'error=steam_oauth_failed' };
         }
+        await applySteamProfile(trx, user.id, steamProfile);
+        user = (await findUserById(trx, user.id)) ?? user;
         const rawRefresh = signRefreshToken(user.id, env.JWT_REFRESH_SECRET, REFRESH_EXPIRES_SEC);
         await insertRefreshToken(trx, user.id, rawRefresh, 'steam_oauth');
         const accessToken = signAccessToken(

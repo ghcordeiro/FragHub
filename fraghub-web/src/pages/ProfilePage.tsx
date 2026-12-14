@@ -34,6 +34,7 @@ export function ProfilePage() {
   const [eloHistory, setEloHistory] = useState<EloHistoryEntry[]>([])
   const [tsUid, setTsUid] = useState('')
   const [isSavingTs, setIsSavingTs] = useState(false)
+  const [isSyncingSteam, setIsSyncingSteam] = useState(false)
 
   // Load player profile and stats once
   useEffect(() => {
@@ -135,6 +136,20 @@ export function ProfilePage() {
     }
   }
 
+  const handleSteamSync = async () => {
+    if (!player) return
+    setIsSyncingSteam(true)
+    try {
+      const synced = await playerService.syncSteamProfile()
+      setPlayer({ ...player, name: synced.displayName, avatarUrl: synced.avatarUrl })
+      setError(null)
+    } catch {
+      setError('Não foi possível ler o perfil Steam (perfil privado ou Steam fora do ar)')
+    } finally {
+      setIsSyncingSteam(false)
+    }
+  }
+
   const handleSteamLink = () => {
     const url = new URL(`${AUTH_BASE_URL}/steam/link`, window.location.origin)
     if (accessToken) url.searchParams.set('token', accessToken)
@@ -233,6 +248,12 @@ export function ProfilePage() {
                 <>
                   <h3 className={styles.steamTitle}>Steam Vinculada</h3>
                   <p className={styles.steamId}>ID: {player.steamId}</p>
+                  <p className={styles.steamId}>
+                    Nome e foto vêm do perfil Steam; um nome editado aqui volta ao da Steam no próximo login.
+                  </p>
+                  <Button variant="ghost" size="sm" isLoading={isSyncingSteam} onClick={handleSteamSync}>
+                    Atualizar da Steam
+                  </Button>
                   {isAdmin && (
                     <Button variant="danger" size="sm" onClick={handleSteamUnlink}>
                       Remover vínculo Steam

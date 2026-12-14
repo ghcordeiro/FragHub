@@ -100,3 +100,17 @@ export const skinsWriteLimiter = rateLimit({
     res.status(429).json({ error: 'Too many requests' });
   },
 });
+
+/** Limita POST /players/me/steam-sync (cada chamada busca o perfil na Steam). */
+export const steamSyncLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 5,
+  keyGenerator: (req) => (typeof req.user?.id === 'number' ? String(req.user.id) : (req.ip ?? '')),
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res, _next, optionsUsed) => {
+    const retrySec = Math.max(1, Math.ceil(optionsUsed.windowMs / 1000));
+    res.setHeader('Retry-After', String(retrySec));
+    res.status(429).json({ error: 'Too many requests' });
+  },
+});

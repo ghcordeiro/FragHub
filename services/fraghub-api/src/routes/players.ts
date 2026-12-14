@@ -2,7 +2,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { Router } from 'express';
 import { z } from 'zod';
 import { authMiddleware, requireRole } from '../middleware/auth';
-import { playerPublicLimiter } from '../middleware/rateLimits';
+import { playerPublicLimiter, steamSyncLimiter } from '../middleware/rateLimits';
+import { applySteamProfile, fetchSteamProfile } from '../services/steamProfileService';
 import { db } from '../db';
 import { revokeAllForUser } from '../services/refreshTokenService';
 import {
@@ -103,6 +104,7 @@ router.get('/players', async (req: Request, res: Response, next: NextFunction) =
       data: rows.map((r) => ({
         id: r.id,
         displayName: r.display_name,
+        avatarUrl: r.avatar_url ?? null,
         level: levelFromEloRating(r.elo_rating),
         eloRating: r.elo_rating,
         steamId: r.steam_id,
@@ -136,6 +138,7 @@ router.get(
       res.status(200).json({
         id: user.id,
         displayName: user.display_name,
+        avatarUrl: user.avatar_url ?? null,
         level: levelFromEloRating(user.elo_rating),
         eloRating: user.elo_rating,
         steamId: user.steam_id,
@@ -186,11 +189,41 @@ router.patch(
       res.status(200).json({
         id: fresh.id,
         displayName: fresh.display_name,
+        avatarUrl: fresh.avatar_url ?? null,
         level: levelFromEloRating(fresh.elo_rating),
         eloRating: fresh.elo_rating,
         steamId: fresh.steam_id,
         teamspeakUids: teamspeakUids(fresh.teamspeak_uid),
         role: fresh.role,
+      });
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
+/** Busca de novo nome e foto do perfil Steam vinculado, sem relogar. */
+router.post(
+  '/players/me/steam-sync',
+  authMiddleware,
+  steamSyncLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const me = await findUserById(db, req.user!.id);
+      if (!me?.steam_id) {
+        res.status(409).json({ error: 'Steam not linked' });
+        return;
+      }
+      const profile = await fetchSteamProfile(me.steam_id);
+      if (!profile.name && !profile.avatarUrl) {
+        res.status(502).json({ error: 'Perfil Steam indisponivel ou privado' });
+        return;
+      }
+      await applySteamProfile(db, me.id, profile);
+      const fresh = await findUserById(db, me.id);
+      res.status(200).json({
+        displayName: fresh?.display_name ?? me.display_name,
+        avatarUrl: fresh?.avatar_url ?? null,
       });
     } catch (e) {
       next(e);
@@ -215,6 +248,7 @@ router.get('/players/:id', async (req: Request, res: Response, next: NextFunctio
     res.status(200).json({
       id: user.id,
       displayName: user.display_name,
+      avatarUrl: user.avatar_url ?? null,
       level: levelFromEloRating(user.elo_rating),
       eloRating: user.elo_rating,
       steamId: user.steam_id,
