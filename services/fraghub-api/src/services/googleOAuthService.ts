@@ -1,8 +1,20 @@
 import { OAuth2Client } from 'google-auth-library';
 import type { Env } from '../config/env';
 
-export function createGoogleClient(env: Env): OAuth2Client {
-  return new OAuth2Client(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI);
+export type GoogleConfig = { clientId: string; clientSecret: string; redirectUri: string };
+
+/** Os três valores do Google, ou null quando o login com Google está desligado (env vazia). */
+export function googleConfig(env: Env): GoogleConfig | null {
+  const {
+    GOOGLE_CLIENT_ID: clientId,
+    GOOGLE_CLIENT_SECRET: clientSecret,
+    GOOGLE_REDIRECT_URI: redirectUri,
+  } = env;
+  return clientId && clientSecret && redirectUri ? { clientId, clientSecret, redirectUri } : null;
+}
+
+export function createGoogleClient(cfg: GoogleConfig): OAuth2Client {
+  return new OAuth2Client(cfg.clientId, cfg.clientSecret, cfg.redirectUri);
 }
 
 export function buildGoogleAuthUrl(client: OAuth2Client, state: string): string {

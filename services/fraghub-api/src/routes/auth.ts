@@ -11,6 +11,8 @@ import { db } from '../db';
 import {
   buildGoogleAuthUrl,
   createGoogleClient,
+  googleConfig,
+  type GoogleConfig,
   verifyGoogleAuthCode,
 } from '../services/googleOAuthService';
 import {
@@ -82,13 +84,16 @@ function refreshCookieOptions(env: ReturnType<typeof loadEnv>): CookieOptions {
   };
 }
 
-function oauthStateCookieOptions(env: ReturnType<typeof loadEnv>): CookieOptions {
+// Caminho do cookie = pasta do GOOGLE_REDIRECT_URI (ex.: /api/auth/google/), a que o navegador vê no callback.
+function oauthStateCookieOptions(
+  env: ReturnType<typeof loadEnv>,
+  google: GoogleConfig,
+): CookieOptions {
   return {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
     sameSite: 'lax',
-    path: '/auth',
-    maxAge: 10 * 60 * 1000,
+    path: new URL('.', google.redirectUri).pathname,
   };
 }
 
@@ -426,10 +431,18 @@ router.get('/steam/login/callback', async (req: Request, res: Response) => {
 
 router.get('/google', (_req: Request, res: Response) => {
   const env = loadEnv();
+  const google = googleConfig(env);
+  if (!google) {
+    res.redirect(302, `${env.FRONTEND_URL.replace(/\/$/, '')}/login?error=google_disabled`);
+    return;
+  }
   const state = randomBytes(32).toString('hex');
-  const client = createGoogleClient(env);
+  const client = createGoogleClient(google);
   const url = buildGoogleAuthUrl(client, state);
-  res.cookie('oauth_state', state, oauthStateCookieOptions(env));
+  res.cookie('oauth_state', state, {
+    ...oauthStateCookieOptions(env, google),
+    maxAge: 10 * 60 * 1000,
+  });
   res.redirect(302, url);
 });
 
@@ -438,20 +451,20 @@ router.get('/google/callback', async (req: Request, res: Response) => {
   const code = typeof req.query.code === 'string' ? req.query.code : undefined;
   const state = typeof req.query.state === 'string' ? req.query.state : undefined;
   const cookieState = req.cookies?.oauth_state as string | undefined;
-  res.clearCookie('oauth_state', {
-    httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/auth',
-  });
   const base = env.FRONTEND_URL.replace(/\/$/, '');
+  const google = googleConfig(env);
+  if (!google) {
+    res.redirect(302, `${base}/login?error=google_disabled`);
+    return;
+  }
+  res.clearCookie('oauth_state', oauthStateCookieOptions(env, google));
   if (!code || !state || !cookieState || state !== cookieState) {
     res.redirect(302, `${base}?error=oauth_state`);
     return;
   }
   try {
-    const client = createGoogleClient(env);
-    const profile = await verifyGoogleAuthCode(client, code, env.GOOGLE_CLIENT_ID);
+    const client = createGoogleClient(google);
+    const profile = await verifyGoogleAuthCode(client, code, google.clientId);
     const txResult = await db.transaction(
       async (
         trx: Knex,

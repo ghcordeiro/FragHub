@@ -155,7 +155,7 @@ write_environment_files() {
     webhook_secret="$(generate_api_secret 48)"
   fi
 
-  steam_return="${FRAGHUB_STEAM_RETURN_URL:-http://127.0.0.1:${FRAGHUB_API_PORT}/auth/steam/callback}"
+  steam_return="${FRAGHUB_STEAM_RETURN_URL:-http://127.0.0.1:${FRAGHUB_API_PORT}/api/auth/steam/callback}"
   steam_realm="${FRAGHUB_STEAM_REALM:-}"
   if is_blank "$steam_realm"; then
     if is_blank "${FRAGHUB_DOMAIN:-}"; then
@@ -174,7 +174,7 @@ write_environment_files() {
     fi
   fi
 
-  google_redirect="${FRAGHUB_GOOGLE_REDIRECT_URI:-http://127.0.0.1:${FRAGHUB_API_PORT}/auth/google/callback}"
+  google_redirect="${FRAGHUB_GOOGLE_REDIRECT_URI:-http://127.0.0.1:${FRAGHUB_API_PORT}/api/auth/google/callback}"
 
   google_id="${FRAGHUB_GOOGLE_CLIENT_ID:-}"
   google_secret="${FRAGHUB_GOOGLE_CLIENT_SECRET:-}"
@@ -235,10 +235,10 @@ JWT_SECRET=<min_32_chars_random>
 JWT_REFRESH_SECRET=<min_32_chars_random_different_from_jwt_secret>
 GOOGLE_CLIENT_ID=<google_oauth_client_id>
 GOOGLE_CLIENT_SECRET=<google_oauth_client_secret>
-GOOGLE_REDIRECT_URI=http://127.0.0.1:3001/auth/google/callback
+GOOGLE_REDIRECT_URI=http://127.0.0.1:3001/api/auth/google/callback
 FRONTEND_URL=http://127.0.0.1:5173
 STEAM_REALM=http://127.0.0.1:3001
-STEAM_RETURN_URL=http://127.0.0.1:3001/auth/steam/callback
+STEAM_RETURN_URL=http://127.0.0.1:3001/api/auth/steam/callback
 STEAM_STATE_SECRET=<min_32_chars_random_different_from_jwt>
 WEBHOOK_SECRET=<min_32_chars_random_for_match_webhook>
 # DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...

@@ -302,7 +302,7 @@ describe('POST /auth/refresh', () => {
 
 describe('Steam login (OpenID 2.0)', () => {
   const STEAM_ID = '76561197960265728';
-  const LOGIN_CALLBACK = 'http://127.0.0.1:3001/auth/steam/login/callback';
+  const LOGIN_CALLBACK = 'http://127.0.0.1:3001/api/auth/steam/login/callback';
 
   function callbackQuery(state: string) {
     const claimed = `https://steamcommunity.com/openid/id/${STEAM_ID}`;

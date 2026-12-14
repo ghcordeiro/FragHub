@@ -1,4 +1,26 @@
+import http from 'node:http';
+import https from 'node:https';
 import type { VoiceClient, VoiceProvider } from './voiceService';
+
+// node:http e não fetch: o fetch do Node (undici) recusa a porta 10080 da WebQuery ("bad port", lista do padrão Fetch).
+function httpGet(
+  url: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+): Promise<{ status: number; raw: string }> {
+  return new Promise((resolve, reject) => {
+    const lib = url.startsWith('https:') ? https : http;
+    const req = lib.get(url, { headers, timeout: timeoutMs }, (res) => {
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', (c: string) => (raw += c));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, raw }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('TeamSpeak: timeout')));
+    req.on('error', reject);
+  });
+}
 
 /** Erro da WebQuery do TeamSpeak (status.code != 0). */
 export class TeamSpeakError extends Error {
@@ -28,19 +50,19 @@ export function createTeamSpeakProvider(cfg: {
 
   async function call(cmd: string, params: Record<string, string> = {}): Promise<Row[]> {
     const qs = new URLSearchParams(params).toString();
-    const res = await fetch(`${base}/${cfg.serverId}/${cmd}${qs ? `?${qs}` : ''}`, {
-      headers: { 'x-api-key': cfg.apiKey },
-      signal: AbortSignal.timeout(cfg.timeoutMs ?? 5000),
-    });
-    const json = (await res.json().catch(() => ({}))) as {
-      body?: Row[];
-      status?: { code: number; message: string };
-    };
+    const { status, raw } = await httpGet(
+      `${base}/${cfg.serverId}/${cmd}${qs ? `?${qs}` : ''}`,
+      { 'x-api-key': cfg.apiKey },
+      cfg.timeoutMs ?? 5000,
+    );
+    let json: { body?: Row[]; status?: { code: number; message: string } } = {};
+    try {
+      json = JSON.parse(raw) as typeof json;
+    } catch {
+      // resposta sem JSON: cai no erro abaixo com o status HTTP
+    }
     if (json.status?.code !== 0) {
-      throw new TeamSpeakError(
-        json.status?.code ?? res.status,
-        json.status?.message ?? 'sem resposta',
-      );
+      throw new TeamSpeakError(json.status?.code ?? status, json.status?.message ?? 'sem resposta');
     }
     return json.body ?? [];
   }
