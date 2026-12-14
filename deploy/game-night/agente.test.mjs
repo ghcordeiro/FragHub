@@ -135,7 +135,7 @@ test('HTTP: GET esconde a senha; PUT grava, mantém modo, marca o MatchZy e apli
       return 'ok';
     },
   );
-  assert.deepEqual(cmds, ['css_plugins reload CS2-SimpleAdmin', 'exec MatchZy/config_override.cfg']);
+  assert.deepEqual(cmds, ['css_plugins reload "CS2-SimpleAdmin (RELEASE)"', 'exec MatchZy/config_override.cfg']);
 });
 
 test('HTTP: RCON fora do ar salva e avisa que não aplicou', () =>
@@ -152,6 +152,20 @@ test('HTTP: RCON fora do ar salva e avisa que não aplicou', () =>
     async () => {
       throw new Error('RCON sem resposta');
     },
+  ));
+
+test('HTTP: "Could not reload plugin" conta como não aplicado', () =>
+  comServidor(
+    async ({ chamar }) => {
+      const r = await chamar('/config/cs2-simpleadmin', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ conteudo: '{}' }),
+      });
+      assert.deepEqual([r.status, r.json.salvo, r.json.aplicado], [200, true, false]);
+      assert.match(r.json.erro, /Could not reload/);
+    },
+    async () => 'Could not reload plugin "x"',
   ));
 
 test('HTTP: plugin sem arquivo dá 404 (WeaponPaints sem o perfil skins)', () =>

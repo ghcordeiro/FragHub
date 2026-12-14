@@ -30,7 +30,7 @@ export const PLUGINS = {
   'cs2-simpleadmin': {
     arquivo: `${CSS}/CS2-SimpleAdmin/CS2-SimpleAdmin.json`,
     oculto: ['DatabaseConfig'],
-    aplicar: 'css_plugins reload CS2-SimpleAdmin',
+    aplicar: 'css_plugins reload "CS2-SimpleAdmin (RELEASE)"', // nome que o css_plugins list mostra
     nota:
       'DatabaseConfig não aparece: o servidor grava a cada boot (MariaDB local). EnableMetrics e EnableUpdateCheck ' +
       'voltam a false no boot. O resto fica como salvo aqui. Aplicado com css_plugins reload.',
@@ -182,6 +182,8 @@ export function createServer(cfg, deps = {}) {
         console.log(JSON.stringify({ evento: 'config', plugin: m[1], bytes: Buffer.byteLength(novo) }));
         try {
           const saida = await executar(p.aplicar);
+          // A CounterStrikeSharp responde 200 no RCON mesmo quando não acha o plugin ("Could not reload plugin ...").
+          if (/^(could not|unknown command)/i.test(saida)) throw new Error(saida.slice(0, 200));
           return send(200, { salvo: true, aplicado: true, comando: p.aplicar, saida: saida.slice(0, 2000) });
         } catch (e) {
           return send(200, { salvo: true, aplicado: false, comando: p.aplicar, erro: e.message });

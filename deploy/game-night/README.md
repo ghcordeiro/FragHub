@@ -192,7 +192,7 @@ arquivo no volume `cs2` + RCON. Com a VM desligada, a tela diz "Ligue o servidor
 | Plugin | Arquivo | O que o `pre.sh` faz a cada boot | Aplicar depois de salvar |
 |---|---|---|---|
 | `matchzy` | `cfg/MatchZy/config_override.cfg` | copia a versão do repositório, **exceto** se existir `config_override.cfg.portal` (o agente cria ao salvar): aí mantém a do portal | `exec MatchZy/config_override.cfg` |
-| `cs2-simpleadmin` | `configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json` | impõe só `DatabaseConfig`, `EnableMetrics=false` e `EnableUpdateCheck=false`; o resto fica | `css_plugins reload CS2-SimpleAdmin` |
+| `cs2-simpleadmin` | `configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json` | impõe só `DatabaseConfig`, `EnableMetrics=false` e `EnableUpdateCheck=false`; o resto fica | `css_plugins reload "CS2-SimpleAdmin (RELEASE)"` |
 | `weaponpaints` | `configs/plugins/WeaponPaints/WeaponPaints.json` | impõe só as chaves `Database*`; o resto fica | `css_plugins reload WeaponPaints` |
 
   O portal não vê nem grava as chaves de banco (o agente tira na leitura e devolve o valor do disco na gravação) e o
