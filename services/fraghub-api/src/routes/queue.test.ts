@@ -31,9 +31,7 @@ describe('GET /api/queue/status', () => {
       process.env.JWT_SECRET!,
       { expiresInSeconds: 60 },
     );
-    const res = await request(app)
-      .get('/api/queue/status')
-      .set('Authorization', `Bearer ${token}`);
+    const res = await request(app).get('/api/queue/status').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ userId: USER.id });
   });
