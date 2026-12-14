@@ -205,7 +205,7 @@ describe('POST /auth/register', () => {
       .send({ email: 'cookie@test.com', password: 'Password1' });
 
     expect(res.status).toBe(201);
-    const cookies = res.headers['set-cookie'] as string[] | undefined;
+    const cookies = res.get('Set-Cookie');
     expect(Array.isArray(cookies)).toBe(true);
     const rtCookie = (cookies as string[]).find((c: string) => c.startsWith('refresh_token='));
     expect(rtCookie).toBeDefined();
@@ -253,7 +253,7 @@ describe('POST /auth/login', () => {
       .send({ email: 'carol@example.com', password: 'ValidPass1' });
 
     expect(res.status).toBe(200);
-    const cookies = res.headers['set-cookie'] as string[] | undefined;
+    const cookies = res.get('Set-Cookie');
     expect(Array.isArray(cookies)).toBe(true);
     const rtCookie = (cookies as string[]).find((c: string) => c.startsWith('refresh_token='));
     expect(rtCookie).toBeDefined();
