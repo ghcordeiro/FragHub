@@ -25,14 +25,23 @@ export async function insertRefreshToken(
 }
 
 export async function revokeRefreshByHash(trx: Knex, tokenHash: string): Promise<void> {
-  await trx('refresh_tokens').where({ token_hash: tokenHash }).update({ revoked_at: trx.fn.now() });
+  // Hora do app (não NOW() do banco), igual a expires_at: a margem de reuso compara com Date.now().
+  await trx('refresh_tokens').where({ token_hash: tokenHash }).update({ revoked_at: new Date() });
+}
+
+/** Janela em que um refresh recém-rotacionado ainda vale (abas ou requests em paralelo). */
+export const REFRESH_REUSE_GRACE_MS = 10_000;
+
+export function withinReuseGrace(revokedAt: Date, now = Date.now()): boolean {
+  const age = now - new Date(revokedAt).getTime();
+  return age >= 0 && age <= REFRESH_REUSE_GRACE_MS;
 }
 
 export async function revokeAllForUser(trx: Knex, userId: number): Promise<void> {
   await trx('refresh_tokens')
     .where({ user_id: userId })
     .whereNull('revoked_at')
-    .update({ revoked_at: trx.fn.now() });
+    .update({ revoked_at: new Date() });
 }
 
 export async function revokeRefreshForDevice(
@@ -43,7 +52,7 @@ export async function revokeRefreshForDevice(
   await trx('refresh_tokens')
     .where({ user_id: userId, device_id: deviceId })
     .whereNull('revoked_at')
-    .update({ revoked_at: trx.fn.now() });
+    .update({ revoked_at: new Date() });
 }
 
 type Row = {
