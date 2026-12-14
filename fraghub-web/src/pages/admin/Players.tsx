@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { adminService } from '@/services/adminService'
+import { AdminHeader } from './AdminHeader'
 import './Admin.css'
 
 interface Player {
@@ -36,8 +37,8 @@ export function AdminPlayers() {
       setPlayers(data.data)
       setPagination(data.pagination)
       setPage(p)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load players')
+    } catch {
+      setError('Não foi possível carregar os jogadores.')
     } finally {
       setLoading(false)
     }
@@ -55,8 +56,8 @@ export function AdminPlayers() {
       setBanReason('')
       setSelectedPlayer(null)
       void fetchPlayers(page)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to ban player')
+    } catch {
+      setError('Não foi possível banir o jogador.')
     }
   }
 
@@ -64,8 +65,8 @@ export function AdminPlayers() {
     try {
       await adminService.unbanPlayer(playerId)
       void fetchPlayers(page)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to unban player')
+    } catch {
+      setError('Não foi possível desbanir o jogador.')
     }
   }
 
@@ -73,111 +74,129 @@ export function AdminPlayers() {
     try {
       await adminService.setRole(playerId, role)
       void fetchPlayers(page)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to change role')
+    } catch {
+      setError('Não foi possível mudar o papel.')
     }
   }
 
-  if (loading && players.length === 0) return <div className="loading">Loading players...</div>
-  if (error) return <div className="error">{error}</div>
-
-  const totalPages = pagination ? Math.ceil(pagination.total / pagination.limit) : 1
+  const totalPages = pagination ? Math.max(1, Math.ceil(pagination.total / pagination.limit)) : 1
+  const closeModal = () => { setShowBanModal(false); setSelectedPlayer(null); setBanReason('') }
 
   return (
     <div className="admin-page">
-      <h1>Player Management</h1>
+      <AdminHeader
+        title="Jogadores"
+        subtitle={pagination ? `${pagination.total} cadastrados` : undefined}
+      />
 
-      <div className="search-box">
-        <input
-          type="text"
-          placeholder="Search players..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="search-input"
-        />
+      <div className="toolbar">
+        <div className="field">
+          <label htmlFor="busca-jogador">Buscar</label>
+          <input
+            id="busca-jogador"
+            type="search"
+            placeholder="Nome ou email…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="search-input"
+          />
+        </div>
       </div>
 
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th>Email</th>
-            <th>Name</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {players.map((player) => (
-            <tr key={player.id}>
-              <td>{player.email}</td>
-              <td>{player.display_name}</td>
-              <td>
-                {player.role === 'admin' ? (
-                  player.role
-                ) : (
-                  <select
-                    aria-label={`Papel de ${player.display_name}`}
-                    value={player.role}
-                    onChange={(e) => void handleRole(player.id, e.target.value as 'player' | 'organizer')}
-                  >
-                    <option value="player">player</option>
-                    <option value="organizer">organizador</option>
-                  </select>
-                )}
-              </td>
-              <td>{player.banned_at ? 'Banned' : 'Active'}</td>
-              <td className="actions">
-                {player.banned_at ? (
-                  <button onClick={() => handleUnban(player.id)} className="btn btn-secondary">
-                    Unban
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => { setSelectedPlayer(player); setShowBanModal(true) }}
-                    className="btn btn-danger"
-                  >
-                    Ban
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {error && <div className="error" role="alert">{error}</div>}
+      {loading && players.length === 0 && <div className="loading" role="status">Carregando jogadores…</div>}
+      {!loading && !error && players.length === 0 && <p className="empty">Nenhum jogador encontrado.</p>}
 
-      {pagination && (
+      {players.length > 0 && (
+        <div className="table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Email</th>
+                <th>Papel</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {players.map((player) => (
+                <tr key={player.id}>
+                  <td><strong>{player.display_name}</strong></td>
+                  <td className="cell-muted">{player.email}</td>
+                  <td>
+                    {player.role === 'admin' ? (
+                      'admin'
+                    ) : (
+                      <select
+                        aria-label={`Papel de ${player.display_name}`}
+                        value={player.role}
+                        onChange={(e) => void handleRole(player.id, e.target.value as 'player' | 'organizer')}
+                      >
+                        <option value="player">jogador</option>
+                        <option value="organizer">organizador</option>
+                      </select>
+                    )}
+                  </td>
+                  <td>
+                    {player.banned_at ? (
+                      <span className="status-badge status-banned">Banido</span>
+                    ) : (
+                      <span className="status-badge status-active">Ativo</span>
+                    )}
+                  </td>
+                  <td className="actions">
+                    {player.banned_at ? (
+                      <button onClick={() => handleUnban(player.id)} className="btn btn-sm btn-secondary">
+                        Desbanir
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => { setSelectedPlayer(player); setShowBanModal(true) }}
+                        className="btn btn-sm btn-danger"
+                      >
+                        Banir
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {pagination && players.length > 0 && (
         <div className="pagination">
-          {page > 1 && (
-            <button onClick={() => fetchPlayers(page - 1)}>Previous</button>
-          )}
-          <span>Page {page} of {totalPages}</span>
-          {page < totalPages && (
-            <button onClick={() => fetchPlayers(page + 1)}>Next</button>
-          )}
+          <button className="btn btn-sm btn-secondary" disabled={page <= 1} onClick={() => fetchPlayers(page - 1)}>
+            Anterior
+          </button>
+          <span>Página {page} de {totalPages}</span>
+          <button className="btn btn-sm btn-secondary" disabled={page >= totalPages} onClick={() => fetchPlayers(page + 1)}>
+            Próxima
+          </button>
         </div>
       )}
 
       {showBanModal && selectedPlayer && (
         <div className="modal-overlay">
-          <div className="modal">
-            <h2>Ban Player</h2>
-            <p>Player: {selectedPlayer.display_name}</p>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="ban-titulo">
+            <h2 id="ban-titulo">Banir jogador</h2>
+            <p>{selectedPlayer.display_name}</p>
+            <label htmlFor="ban-motivo" className="field-label">Motivo</label>
             <textarea
-              placeholder="Ban reason..."
+              id="ban-motivo"
+              placeholder="Por que este jogador está sendo banido?"
               value={banReason}
               onChange={(e) => setBanReason(e.target.value)}
-              className="modal-textarea"
+              className="admin-textarea modal-textarea"
             />
             <div className="modal-actions">
-              <button onClick={handleBan} className="btn btn-danger">
-                Ban Player
+              <button onClick={closeModal} className="btn btn-secondary">
+                Cancelar
               </button>
-              <button
-                onClick={() => { setShowBanModal(false); setSelectedPlayer(null); setBanReason('') }}
-                className="btn btn-secondary"
-              >
-                Cancel
+              <button onClick={handleBan} className="btn btn-danger" disabled={!banReason.trim()}>
+                Banir
               </button>
             </div>
           </div>

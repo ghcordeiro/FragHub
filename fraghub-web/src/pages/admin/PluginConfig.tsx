@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { adminService } from '@/services/adminService'
+import type { ApiError } from '@/types/auth'
+import { AdminHeader } from './AdminHeader'
 import './Admin.css'
 
 const SERVERS = [
@@ -17,6 +19,7 @@ export function AdminPluginConfig() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
 
   const fetchPlugins = useCallback(async (id: string) => {
     try {
@@ -24,10 +27,11 @@ export function AdminPluginConfig() {
       const res = await adminService.getPluginList(id)
       setPlugins(res.data.plugins ?? [])
       setSelectedPlugin('')
+      setUnavailable(false)
       setContent('')
       setOriginalContent('')
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load plugins')
+    } catch {
+      setError('Não foi possível carregar a lista de plugins.')
     }
   }, [])
 
@@ -40,12 +44,15 @@ export function AdminPluginConfig() {
     setLoading(true)
     setError(null)
     setSuccess(null)
+    setUnavailable(false)
     try {
       const res = await adminService.getPluginConfig(serverId, plugin)
       setContent(res.data.content ?? '')
       setOriginalContent(res.data.content ?? '')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load config')
+      // 404: a API não acha o arquivo do plugin no disco dela (servidor de jogo em outra máquina/contêiner).
+      if ((err as ApiError).statusCode === 404) setUnavailable(true)
+      else setError('Não foi possível carregar a configuração.')
     } finally {
       setLoading(false)
     }
@@ -53,6 +60,7 @@ export function AdminPluginConfig() {
 
   const handlePluginChange = (plugin: string) => {
     setSelectedPlugin(plugin)
+    setUnavailable(false)
     void loadConfig(plugin)
   }
 
@@ -65,8 +73,8 @@ export function AdminPluginConfig() {
       await adminService.savePluginConfig(serverId, selectedPlugin, content)
       setOriginalContent(content)
       setSuccess('Configuração salva com sucesso.')
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save config')
+    } catch {
+      setError('Não foi possível salvar a configuração.')
     } finally {
       setSaving(false)
     }
@@ -76,22 +84,18 @@ export function AdminPluginConfig() {
 
   return (
     <div className="admin-page">
-      <h1>Plugin Config</h1>
+      <AdminHeader title="Config. de plugins" subtitle="Edite o arquivo de configuração dos plugins do servidor de jogo." />
 
-      <div className="filter-box" style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-        <div>
-          <label htmlFor="cfg-servidor" style={{ display: 'block', fontSize: '0.75rem', marginBottom: '0.25rem', color: '#888' }}>
-            Servidor
-          </label>
+      <div className="toolbar">
+        <div className="field">
+          <label htmlFor="cfg-servidor">Servidor</label>
           <select id="cfg-servidor" className="select-input" value={serverId} onChange={(e) => setServerId(e.target.value)}>
             {SERVERS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </div>
 
-        <div>
-          <label htmlFor="cfg-plugin" style={{ display: 'block', fontSize: '0.75rem', marginBottom: '0.25rem', color: '#888' }}>
-            Plugin
-          </label>
+        <div className="field">
+          <label htmlFor="cfg-plugin">Plugin</label>
           <select
             id="cfg-plugin"
             className="select-input"
@@ -105,30 +109,28 @@ export function AdminPluginConfig() {
         </div>
       </div>
 
-      {error && <div className="error" style={{ marginBottom: '1rem' }}>{error}</div>}
-      {success && <div style={{ color: '#4ade80', marginBottom: '1rem' }}>{success}</div>}
-      {loading && <div className="loading">Carregando config…</div>}
+      {error && <div className="error" role="alert">{error}</div>}
+      {success && <div className="success" role="status">{success}</div>}
+      {unavailable && (
+        <div className="notice" role="status">
+          Configuração deste plugin não está disponível neste servidor: a API não encontrou o arquivo{' '}
+          <span className="mono">{selectedPlugin}</span> no disco dela.
+        </div>
+      )}
+      {loading && <div className="loading" role="status">Carregando configuração…</div>}
 
-      {!loading && selectedPlugin && (
-        <>
+      {!loading && !unavailable && selectedPlugin && (
+        <section className="admin-card">
+          <label htmlFor="cfg-conteudo" className="field-label">{selectedPlugin}</label>
           <textarea
+            id="cfg-conteudo"
+            className="admin-textarea"
             value={content}
             onChange={(e) => { setContent(e.target.value); setSuccess(null) }}
             rows={24}
-            style={{
-              width: '100%',
-              fontFamily: 'monospace',
-              fontSize: '0.85rem',
-              background: '#0d0d1a',
-              color: '#e0e0e0',
-              border: '1px solid #333',
-              borderRadius: '4px',
-              padding: '0.75rem',
-              resize: 'vertical',
-              boxSizing: 'border-box',
-            }}
+            spellCheck={false}
           />
-          <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.75rem', alignItems: 'center' }}>
+          <div className="form-actions">
             <button className="btn btn-primary" onClick={handleSave} disabled={saving || !isDirty}>
               {saving ? 'Salvando…' : 'Salvar'}
             </button>
@@ -137,13 +139,13 @@ export function AdminPluginConfig() {
                 Descartar
               </button>
             )}
-            {isDirty && <span style={{ fontSize: '0.8rem', color: '#f59e0b' }}>Alterações não salvas</span>}
+            {isDirty && <span className="dirty-hint">Alterações não salvas</span>}
           </div>
-        </>
+        </section>
       )}
 
       {!loading && !selectedPlugin && plugins.length > 0 && (
-        <p style={{ color: '#888' }}>Selecione um plugin para editar a configuração.</p>
+        <p className="empty">Selecione um plugin para editar a configuração.</p>
       )}
     </div>
   )

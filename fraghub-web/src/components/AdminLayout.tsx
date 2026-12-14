@@ -1,7 +1,15 @@
-import { Link, Navigate, Outlet } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet } from 'react-router-dom'
 import { useSessionStore } from '@/store/sessionStore'
 import { useSession } from '@/hooks/useSession'
 import './AdminLayout.css'
+
+const NAV = [
+  { to: '/admin/dashboard', label: 'Visão geral' },
+  { to: '/admin/players', label: 'Jogadores' },
+  { to: '/admin/servers', label: 'Servidores' },
+  { to: '/admin/logs', label: 'Auditoria' },
+  { to: '/admin/config', label: 'Config. de plugins' },
+]
 
 export function AdminLayout() {
   const { user, isLoading } = useSession()
@@ -15,37 +23,35 @@ export function AdminLayout() {
     <div className="admin-container">
       <aside className="admin-sidebar">
         <div className="admin-header">
-          <h1>Admin Panel</h1>
-          <p className="admin-user">Admin: {user.email}</p>
+          <Link to="/" className="admin-logo">
+            FragHub
+          </Link>
+          <span className="admin-badge">Admin</span>
+          <p className="admin-user">{user.email}</p>
         </div>
 
-        <nav className="admin-nav">
-          <Link to="/admin/dashboard" className="nav-link">
-            Dashboard
-          </Link>
-          <Link to="/admin/players" className="nav-link">
-            Players
-          </Link>
-          <Link to="/admin/servers" className="nav-link">
-            Servers
-          </Link>
-          <Link to="/admin/logs" className="nav-link">
-            Audit Logs
-          </Link>
-          <Link to="/admin/config" className="nav-link">
-            Plugin Config
-          </Link>
+        <nav className="admin-nav" aria-label="Painel admin">
+          {NAV.map((item) => (
+            <NavLink key={item.to} to={item.to} className="nav-link">
+              {item.label}
+            </NavLink>
+          ))}
         </nav>
 
-        <button
-          className="logout-btn"
-          onClick={() => {
-            clearSession()
-            window.location.href = '/'
-          }}
-        >
-          Logout
-        </button>
+        <div className="admin-footer">
+          <Link to="/" className="nav-link">
+            ← Voltar ao portal
+          </Link>
+          <button
+            className="logout-btn"
+            onClick={() => {
+              clearSession()
+              window.location.href = '/'
+            }}
+          >
+            Sair
+          </button>
+        </div>
       </aside>
 
       <main className="admin-main">

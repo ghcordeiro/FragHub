@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { adminService, type DashboardMetrics } from '@/services/adminService'
+import { AdminHeader } from './AdminHeader'
 import './Admin.css'
 
 export function AdminDashboard() {
@@ -11,60 +12,63 @@ export function AdminDashboard() {
     adminService
       .getDashboard()
       .then((res) => setMetrics(res.data))
-      .catch((err: unknown) =>
-        setError(err instanceof Error ? err.message : 'Failed to load dashboard metrics')
-      )
+      .catch(() => setError('Não foi possível carregar as métricas.'))
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <div className="loading">Loading dashboard...</div>
-  if (error) return <div className="error">{error}</div>
-  if (!metrics) return <div className="error">No metrics available</div>
-
   return (
     <div className="admin-page">
-      <h1>Admin Dashboard</h1>
+      <AdminHeader title="Visão geral" />
 
-      <div className="metrics-grid">
-        <div className="metric-card">
-          <div className="metric-value">{metrics.total_players}</div>
-          <div className="metric-label">Total Players</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{metrics.matches_today}</div>
-          <div className="metric-label">Matches Today</div>
-        </div>
-        <div className="metric-card">
-          <div className="metric-value">{metrics.servers_online}</div>
-          <div className="metric-label">Servers Online</div>
-        </div>
-      </div>
+      {loading && <div className="loading" role="status">Carregando métricas…</div>}
+      {error && <div className="error" role="alert">{error}</div>}
 
-      <div className="recent-logs-section">
-        <h2>Recent Audit Logs</h2>
-        {metrics.recent_logs.length === 0 ? (
-          <p>No recent logs</p>
-        ) : (
-          <table className="logs-table">
-            <thead>
-              <tr>
-                <th>Action</th>
-                <th>Target</th>
-                <th>Timestamp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {metrics.recent_logs.map((log) => (
-                <tr key={log.id}>
-                  <td>{log.action_type}</td>
-                  <td>{log.target_type} #{log.target_id || '-'}</td>
-                  <td>{new Date(log.created_at).toLocaleString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {metrics && (
+        <>
+          <div className="metrics-grid">
+            <div className="metric-card">
+              <div className="metric-value">{metrics.total_players}</div>
+              <div className="metric-label">Jogadores</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value">{metrics.matches_today}</div>
+              <div className="metric-label">Partidas hoje</div>
+            </div>
+            <div className="metric-card">
+              <div className="metric-value">{metrics.servers_online}</div>
+              <div className="metric-label">Servidores online</div>
+            </div>
+          </div>
+
+          <section className="admin-card">
+            <h2>Auditoria recente</h2>
+            {metrics.recent_logs.length === 0 ? (
+              <p className="empty">Nenhuma ação registrada ainda.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="logs-table">
+                  <thead>
+                    <tr>
+                      <th>Ação</th>
+                      <th>Alvo</th>
+                      <th>Quando</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {metrics.recent_logs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="mono">{log.action_type}</td>
+                        <td>{log.target_type} #{log.target_id || '-'}</td>
+                        <td className="cell-muted">{new Date(log.created_at).toLocaleString('pt-BR')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
     </div>
   )
 }
