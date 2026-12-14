@@ -47,6 +47,10 @@ export const router = createBrowserRouter([
         lazy: () => import('@/pages/MatchDetailPage').then((m) => ({ Component: m.MatchDetailPage })),
       },
       {
+        path: '/noite',
+        lazy: () => import('@/pages/GameNightPage').then((m) => ({ Component: m.GameNightPage })),
+      },
+      {
         path: '/queue',
         lazy: () => import('@/pages/QueuePage').then((m) => ({ Component: m.QueuePage })),
       },

@@ -70,6 +70,10 @@ no `.env`, separados por vírgula, e rode `docker compose up -d`.
 
 ## 4. Domingo
 
+No dia a dia quem liga é o portal (página **Noite de jogo**) ou o canal **▶ Ligar servidor** do TeamSpeak, com
+desligamento automático: ver [`docs/noite-de-jogo.md`](../../docs/noite-de-jogo.md). Os scripts abaixo são o caminho
+manual.
+
 ```bash
 ./oci-up.sh      # liga a VM e mostra o IP
 ```

@@ -69,6 +69,15 @@ export function AdminPlayers() {
     }
   }
 
+  const handleRole = async (playerId: number, role: 'player' | 'organizer') => {
+    try {
+      await adminService.setRole(playerId, role)
+      void fetchPlayers(page)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to change role')
+    }
+  }
+
   if (loading && players.length === 0) return <div className="loading">Loading players...</div>
   if (error) return <div className="error">{error}</div>
 
@@ -103,7 +112,20 @@ export function AdminPlayers() {
             <tr key={player.id}>
               <td>{player.email}</td>
               <td>{player.display_name}</td>
-              <td>{player.role}</td>
+              <td>
+                {player.role === 'admin' ? (
+                  player.role
+                ) : (
+                  <select
+                    aria-label={`Papel de ${player.display_name}`}
+                    value={player.role}
+                    onChange={(e) => void handleRole(player.id, e.target.value as 'player' | 'organizer')}
+                  >
+                    <option value="player">player</option>
+                    <option value="organizer">organizador</option>
+                  </select>
+                )}
+              </td>
               <td>{player.banned_at ? 'Banned' : 'Active'}</td>
               <td className="actions">
                 {player.banned_at ? (

@@ -116,8 +116,8 @@ router.patch('/players/:id', requireAdmin(), async (req: Request, res: Response)
       res.status(404).json({ error: 'Player not found' });
       return;
     }
-    if (err.message === 'Cannot modify your own role') {
-      res.status(400).json({ error: 'Cannot modify your own role' });
+    if (err.message === 'Cannot modify your own role' || err.message === 'Invalid role') {
+      res.status(400).json({ error: err.message });
       return;
     }
     logger.error('[ADMIN] updatePlayer failed:', err);

@@ -6,6 +6,7 @@ import { loadEnv } from './config/env';
 import { assertDatabaseConnection, getKnex } from './db';
 import adminRouter from './routes/admin';
 import authRouter from './routes/auth';
+import gameNightRouter from './routes/gameNight';
 import liveRouter from './routes/live';
 import matchesRouter from './routes/matches';
 import playersRouter from './routes/players';
@@ -36,6 +37,7 @@ app.get('/health', (_req, res) => {
 
 app.use('/api/auth', authRouter);
 app.use('/api/auth', steamRouter);
+app.use('/api/game-night', gameNightRouter);
 app.use('/api', liveRouter);
 app.use('/api', matchesRouter);
 app.use('/api', playersRouter);
