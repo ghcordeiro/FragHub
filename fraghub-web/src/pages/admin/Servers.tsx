@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { adminService } from '@/services/adminService'
+import { AdminHeader } from './AdminHeader'
 import './Admin.css'
 
 interface Server {
@@ -43,6 +44,8 @@ const QUICK_COMMANDS: { label: string; cmd: string; variant?: string }[][] = [
   ],
 ]
 
+const ACTION_LABEL = { start: 'ligar', stop: 'desligar', restart: 'reiniciar' } as const
+
 export function AdminServers() {
   const [servers, setServers] = useState<Server[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,8 +63,8 @@ export function AdminServers() {
       const res = await adminService.getServers()
       setServers(res.data)
       setError(null)
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load servers')
+    } catch {
+      setError('Não foi possível carregar os servidores.')
     } finally {
       setLoading(false)
     }
@@ -77,8 +80,8 @@ export function AdminServers() {
     try {
       await adminService.controlServer(serverId, action)
       void fetchServers()
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : `Failed to ${action} server`)
+    } catch {
+      setError(`Não foi possível ${ACTION_LABEL[action]} o servidor.`)
     }
   }
 
@@ -91,7 +94,7 @@ export function AdminServers() {
       setRconHistory((h) => [{ command, output: res.data.output ?? '(ok)', ts }, ...h].slice(0, 50))
     } catch (err: unknown) {
       setRconHistory((h) =>
-        [{ command, output: `Erro: ${err instanceof Error ? err.message : 'Unknown error'}`, ts }, ...h].slice(0, 50)
+        [{ command, output: `Erro: ${(err as { error?: string }).error ?? 'erro desconhecido'}`, ts }, ...h].slice(0, 50)
       )
     } finally {
       setRconLoading(false)
@@ -103,98 +106,105 @@ export function AdminServers() {
     setFreeCommand('')
   }
 
-  if (loading) return <div className="loading">Carregando servidores…</div>
-  if (error) return <div className="error">{error}</div>
+  const group = (label: string, children: ReactNode) => (
+    <div className="rcon-group">
+      <span className="field-label">{label}</span>
+      <div className="btn-row">{children}</div>
+    </div>
+  )
 
   return (
     <div className="admin-page">
-      <h1>Server Management</h1>
+      <AdminHeader title="Servidores" subtitle="Ligue, desligue e mande comandos RCON." />
 
-      <table className="admin-table">
-        <thead>
-          <tr>
-            <th>Nome</th>
-            <th>Status</th>
-            <th>Jogadores</th>
-            <th>Uptime</th>
-            <th>Ações</th>
-          </tr>
-        </thead>
-        <tbody>
-          {servers.map((server) => (
-            <tr
-              key={server.id}
-              style={{ background: selectedServer === server.id ? 'var(--surface-container-high)' : undefined, cursor: 'pointer' }}
-              onClick={() => { setSelectedServer(server.id); setRconHistory([]) }}
-            >
-              <td><strong>{server.name}</strong></td>
-              <td>
-                <span className={`status-badge status-${server.status}`}>{server.status}</span>
-              </td>
-              <td>{server.players_connected}</td>
-              <td>{server.uptime}</td>
-              <td className="actions" onClick={(e) => e.stopPropagation()}>
-                <button onClick={() => handleServerControl(server.id, 'start')} className="btn btn-sm btn-success">Start</button>
-                <button onClick={() => handleServerControl(server.id, 'stop')} className="btn btn-sm btn-danger">Stop</button>
-                <button onClick={() => handleServerControl(server.id, 'restart')} className="btn btn-sm btn-secondary">Restart</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {error && <div className="error" role="alert">{error}</div>}
+      {loading && servers.length === 0 && <div className="loading" role="status">Carregando servidores…</div>}
+      {!loading && !error && servers.length === 0 && <p className="empty">Nenhum servidor configurado.</p>}
+
+      {servers.length > 0 && (
+        <div className="table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Status</th>
+                <th>Jogadores</th>
+                <th>Uptime</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {servers.map((server) => (
+                <tr
+                  key={server.id}
+                  className={selectedServer === server.id ? 'selected-row' : undefined}
+                >
+                  <td>
+                    <button
+                      className="row-link"
+                      aria-pressed={selectedServer === server.id}
+                      onClick={() => { setSelectedServer(server.id); setRconHistory([]) }}
+                    >
+                      {server.name}
+                    </button>
+                  </td>
+                  <td>
+                    <span className={`status-badge status-${server.status}`}>{server.status}</span>
+                  </td>
+                  <td className="mono">{server.players_connected}</td>
+                  <td className="mono cell-muted">{server.uptime}</td>
+                  <td className="actions">
+                    <button onClick={() => handleServerControl(server.id, 'start')} className="btn btn-sm btn-success">Ligar</button>
+                    <button onClick={() => handleServerControl(server.id, 'restart')} className="btn btn-sm btn-secondary">Reiniciar</button>
+                    <button onClick={() => handleServerControl(server.id, 'stop')} className="btn btn-sm btn-danger">Desligar</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {selectedServer && (
-        <div className="rcon-console">
-          <h2 style={{ marginTop: 0 }}>
-            RCON — {servers.find((s) => s.id === selectedServer)?.name ?? selectedServer}
-          </h2>
+        <section className="admin-card">
+          <h2>RCON — {servers.find((s) => s.id === selectedServer)?.name ?? selectedServer}</h2>
 
-          <div style={{ marginBottom: '1.5rem' }}>
-            <p style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.85rem', color: '#34495e' }}>Match &amp; Status</p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-              {QUICK_COMMANDS[0].map(({ label, cmd, variant }) => (
-                <button key={cmd} className={`btn btn-sm btn-${variant ?? 'primary'}`} disabled={rconLoading} onClick={() => void sendCommand(cmd)} title={cmd}>
-                  {label}
-                </button>
-              ))}
-            </div>
+          {group('Partida e status', QUICK_COMMANDS[0].map(({ label, cmd, variant }) => (
+            <button key={cmd} className={`btn btn-sm btn-${variant ?? 'secondary'}`} disabled={rconLoading} onClick={() => void sendCommand(cmd)} title={cmd}>
+              {label}
+            </button>
+          )))}
 
-            <p style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.85rem', color: '#34495e' }}>Configurações de Round</p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-              {QUICK_COMMANDS[1].map(({ label, cmd }) => (
-                <button key={cmd} className="btn btn-sm btn-secondary" disabled={rconLoading} onClick={() => void sendCommand(cmd)} title={cmd}>
-                  {label}
-                </button>
-              ))}
-            </div>
+          {group('Configurações de round', QUICK_COMMANDS[1].map(({ label, cmd }) => (
+            <button key={cmd} className="btn btn-sm btn-secondary" disabled={rconLoading} onClick={() => void sendCommand(cmd)} title={cmd}>
+              {label}
+            </button>
+          )))}
 
-            <p style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.85rem', color: '#34495e' }}>Modo de Jogo</p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
-              {QUICK_COMMANDS[2].map(({ label, cmd, variant }) => (
-                <button key={cmd} className={`btn btn-sm btn-${variant ?? 'secondary'}`} disabled={rconLoading} onClick={() => void sendCommand(cmd)} title={cmd}>
-                  {label}
-                </button>
-              ))}
-            </div>
+          {group('Modo de jogo', QUICK_COMMANDS[2].map(({ label, cmd, variant }) => (
+            <button key={cmd} className={`btn btn-sm btn-${variant ?? 'secondary'}`} disabled={rconLoading} onClick={() => void sendCommand(cmd)} title={cmd}>
+              {label}
+            </button>
+          )))}
 
-            <p style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.85rem', color: '#34495e' }}>Trocar Mapa</p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem', alignItems: 'center' }}>
-              <select className="select-input" value={selectedMap} onChange={(e) => setSelectedMap(e.target.value)}>
-                {CS_MAPS.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-              <button className="btn btn-sm btn-danger" disabled={rconLoading} onClick={() => void sendCommand(`changelevel ${selectedMap}`)}>
-                Trocar Mapa
-              </button>
-            </div>
+          {group('Trocar mapa', <>
+            <select aria-label="Mapa" className="select-input" value={selectedMap} onChange={(e) => setSelectedMap(e.target.value)}>
+              {CS_MAPS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <button className="btn btn-sm btn-primary" disabled={rconLoading} onClick={() => void sendCommand(`changelevel ${selectedMap}`)}>
+              Trocar mapa
+            </button>
+          </>)}
 
-            <p style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.85rem', color: '#34495e' }}>Anúncio no Servidor</p>
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+          <div className="rcon-group">
+            <label htmlFor="rcon-say" className="field-label">Anúncio no servidor</label>
+            <div className="console-input">
               <input
+                id="rcon-say"
                 type="text"
                 className="input-field"
                 placeholder="Mensagem para todos os jogadores…"
                 value={sayMessage}
-                style={{ flex: 1 }}
                 onChange={(e) => setSayMessage(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && sayMessage.trim()) {
@@ -204,7 +214,7 @@ export function AdminServers() {
                 }}
               />
               <button
-                className="btn btn-sm btn-primary"
+                className="btn btn-primary"
                 disabled={rconLoading || !sayMessage.trim()}
                 onClick={() => { void sendCommand(`say ${sayMessage.trim()}`); setSayMessage('') }}
               >
@@ -214,38 +224,39 @@ export function AdminServers() {
           </div>
 
           {rconHistory.length > 0 && (
-            <div className="console-output" style={{ height: '180px', marginBottom: '1rem' }}>
+            <div className="console-output" role="log" aria-label="Saída do RCON">
               {rconHistory.map((entry, i) => (
-                <div key={i} style={{ marginBottom: '0.5rem' }}>
-                  <span style={{ color: '#888', fontSize: '0.75rem' }}>[{entry.ts}]</span>{' '}
-                  <span style={{ color: '#4fc3f7' }}>{entry.command}</span>
+                <div key={i} className="console-entry">
+                  <span className="console-ts">[{entry.ts}]</span>{' '}
+                  <span className="console-cmd">{entry.command}</span>
                   {'\n'}{entry.output}
                 </div>
               ))}
             </div>
           )}
 
-          <p style={{ fontWeight: 600, marginBottom: '0.5rem', fontSize: '0.85rem', color: '#34495e' }}>Console Livre</p>
-          <div className="console-input">
-            <input
-              type="text"
-              className="input-field"
-              placeholder="Comando RCON…"
-              value={freeCommand}
-              onChange={(e) => setFreeCommand(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleFreeCommand() }}
-            />
-            <button className="btn btn-primary" disabled={rconLoading || !freeCommand.trim()} onClick={handleFreeCommand}>
-              {rconLoading ? '…' : 'Executar'}
-            </button>
+          <div className="rcon-group">
+            <label htmlFor="rcon-livre" className="field-label">Console livre</label>
+            <div className="console-input">
+              <input
+                id="rcon-livre"
+                type="text"
+                className="input-field mono"
+                placeholder="Comando RCON…"
+                value={freeCommand}
+                onChange={(e) => setFreeCommand(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleFreeCommand() }}
+              />
+              <button className="btn btn-primary" disabled={rconLoading || !freeCommand.trim()} onClick={handleFreeCommand}>
+                {rconLoading ? '…' : 'Executar'}
+              </button>
+            </div>
           </div>
-        </div>
+        </section>
       )}
 
       {!selectedServer && servers.length > 0 && (
-        <p style={{ color: '#7f8c8d', textAlign: 'center', marginTop: '1rem' }}>
-          Clique em um servidor para abrir o painel RCON.
-        </p>
+        <p className="empty">Clique no nome de um servidor para abrir o console RCON.</p>
       )}
     </div>
   )
