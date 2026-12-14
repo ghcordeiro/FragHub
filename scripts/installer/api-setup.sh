@@ -194,6 +194,10 @@ write_environment_files() {
     if [[ -n "${FRAGHUB_DISCORD_WEBHOOK_URL:-}" ]]; then
       printf 'DISCORD_WEBHOOK_URL=%s\n' "${FRAGHUB_DISCORD_WEBHOOK_URL}"
     fi
+    # Voz no TeamSpeak (TS_*): configurada a mao no .env; preservada entre execucoes.
+    if [[ -f "$FRAGHUB_API_ENV_FILE" ]]; then
+      grep -E '^TS_[A-Z_]+=' "$FRAGHUB_API_ENV_FILE" 2>/dev/null || true
+    fi
   } >"$tmp_env"
   sudo install -o "${FRAGHUB_API_USER}" -g "${FRAGHUB_API_GROUP}" -m 600 "$tmp_env" "$FRAGHUB_API_ENV_FILE"
   rm -f "$tmp_env"
@@ -219,6 +223,8 @@ STEAM_RETURN_URL=http://127.0.0.1:3001/auth/steam/callback
 STEAM_STATE_SECRET=<min_32_chars_random_different_from_jwt>
 WEBHOOK_SECRET=<min_32_chars_random_for_match_webhook>
 # DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+# TS_WEBQUERY_URL=http://127.0.0.1:10080
+# TS_WEBQUERY_API_KEY=<teamspeak_webquery_key_scope_write>
 EOF
   sudo install -o "${FRAGHUB_API_USER}" -g "${FRAGHUB_API_GROUP}" -m 644 "$tmp_example" "${FRAGHUB_API_DIR}/.env.example"
   rm -f "$tmp_example"

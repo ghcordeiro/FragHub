@@ -9,6 +9,7 @@ export type UserRow = {
   elo_rating: number;
   google_id: string | null;
   steam_id: string | null;
+  teamspeak_uid: string | null;
   banned_at: Date | string | null;
   banned_reason: string | null;
 };
@@ -156,6 +157,7 @@ export type PublicProfileRow = {
   display_name: string;
   role: string;
   steam_id: string | null;
+  teamspeak_uid: string | null;
   elo_rating: number;
   created_at: Date | string;
 };
@@ -172,7 +174,7 @@ export async function findPublicProfileById(
   id: number,
 ): Promise<{ user: PublicProfileRow; stats: PublicProfileStats } | undefined> {
   const user = await trx<PublicProfileRow>('users')
-    .select('id', 'display_name', 'role', 'steam_id', 'elo_rating', 'created_at')
+    .select('id', 'display_name', 'role', 'steam_id', 'teamspeak_uid', 'elo_rating', 'created_at')
     .where({ id })
     .whereNull('banned_at')
     .first();
@@ -205,14 +207,14 @@ export async function findPublicProfileById(
   };
 }
 
-export async function updateUserDisplayName(
+export async function updateUserProfile(
   trx: Knex,
   userId: number,
-  displayName: string,
+  fields: { display_name?: string; teamspeak_uid?: string | null },
 ): Promise<void> {
   await trx('users')
     .where({ id: userId })
-    .update({ display_name: displayName, updated_at: trx.fn.now() });
+    .update({ ...fields, updated_at: trx.fn.now() });
 }
 
 export async function banUser(trx: Knex, userId: number, reason: string | null): Promise<void> {

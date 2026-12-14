@@ -79,6 +79,25 @@ wrote.
 > guidelines and can get the GSLT and its Steam account banned. Only use it with a throwaway
 > account's GSLT on a private, password-protected server.
 
+### Voice per team (TeamSpeak 6, optional)
+
+Everyone waits in a "Lobby" channel. When the knife round starts, the API moves each player to
+their team channel ("Time A" for the side that starts CT, "Time B" for TR); on `series_end` everyone
+goes back to "Lobby". Channels are created if missing. To turn it on, enable the TeamSpeak WebQuery
+(HTTP, keep it off the public internet), create a key with `apikeyadd scope=write lifetime=0` and
+add to the API `.env`:
+
+```bash
+TS_WEBQUERY_URL=http://<private-ip>:10080
+TS_WEBQUERY_API_KEY=<key>
+# optional: TS_SERVER_ID=1, TS_CHANNEL_LOBBY=Lobby, TS_CHANNEL_TEAM_A=Time A, TS_CHANNEL_TEAM_B=Time B
+```
+
+Players paste their TeamSpeak identity UID (unique ID, in the client's identity settings) on their
+profile page. Without it, the API matches a TeamSpeak nickname equal to the FragHub or in-game name.
+Players not on TeamSpeak are skipped; a TeamSpeak outage never blocks the match. Details:
+[spec](docs/dev/specs/features/voice-teamspeak/spec.md).
+
 ### Requirements
 
 | Component | Game night | Full stack |
@@ -98,7 +117,7 @@ ARM hosts do not work: the CS2 dedicated server only ships for x86-64.
 | `services/fraghub-api/` | REST API: auth (email/password, Google OAuth, Steam linking), players, matches webhook, queue, live state, admin. Express, TypeScript, Knex |
 | `fraghub-web/` | Portal: ranking, profiles with ELO chart, match history, queue, admin pages. React, Vite, TypeScript |
 | `services/fraghub-sysadmin/` | Server management panel (services, logs, database, CS2 updates) |
-| `plugins/cs2/` | CounterStrikeSharp plugins: `fraghub-tags` (level tag in game), `fraghub-x1draft` (1v1 map draft) |
+| `plugins/cs2/` | CounterStrikeSharp plugins: `fraghub-tags` (level tag in game), `fraghub-x1draft` (1v1 map draft), `fraghub-voice` (knife round start → API, for voice per team) |
 | `plugins/csgo/` | SourceMod plugin `fraghub-tags` |
 | `deploy/game-night/` | Docker setup for a private CS2 server |
 

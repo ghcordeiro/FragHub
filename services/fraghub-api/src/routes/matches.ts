@@ -13,6 +13,7 @@ import { verifyAccessToken } from '../services/tokenService';
 import { isDuplicateKeyError } from '../utils/dbErrors';
 import * as eloService from '../services/eloService';
 import { setLiveState, clearLiveState } from '../services/liveStateService';
+import { moverParaTimes, voltarAoLobby } from '../services/voiceService';
 import logger from '../logger';
 
 const router = Router();
@@ -54,6 +55,20 @@ function webhookSecretMiddleware(req: Request, res: Response, next: NextFunction
   }
   next();
 }
+
+// Enviado pelo plugin fraghub-voice quando o MatchZy começa o round faca (knife_override.cfg).
+const knifeStartSchema = z.object({
+  event: z.literal('knife_start'),
+  players: z
+    .array(
+      z.object({
+        steamid: z.string().regex(/^\d{17}$/),
+        name: z.string().max(128).optional(),
+        side: z.enum(['ct', 't']),
+      }),
+    )
+    .max(64),
+});
 
 const listMatchesQuery = z.object({
   page: z.coerce.number().int().positive(),
@@ -120,6 +135,21 @@ router.post(
       matchid: req.body?.matchid,
       ip: req.ip,
     });
+
+    if (req.body?.event === 'knife_start') {
+      const knife = knifeStartSchema.safeParse(req.body);
+      if (!knife.success) {
+        res.status(400).json({ error: 'Invalid knife_start payload' });
+        return;
+      }
+      // Fire-and-forget: voz fora do ar não atrasa nem derruba a partida.
+      void moverParaTimes(
+        knife.data.players.map((p) => ({ steamId: p.steamid, name: p.name, side: p.side })),
+        db,
+      );
+      res.status(200).json({ ok: true });
+      return;
+    }
 
     // Captura estado ao vivo a cada rodada
     if (req.body?.event === 'round_end') {
@@ -195,6 +225,8 @@ router.post(
     const incomingMatchId = Number((req.body as Record<string, unknown>).matchid);
     clearLiveState();
     markMatchFinished(incomingMatchId);
+    // Só no fim da série: numa MD3 o time segue no canal entre um mapa e outro.
+    if (req.body?.event === 'series_end') void voltarAoLobby();
     try {
       const matchId = await db.transaction(async (trx) =>
         persistWebhookMatch(trx, req.body, normalized),

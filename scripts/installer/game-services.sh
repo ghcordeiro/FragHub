@@ -81,6 +81,9 @@ write_cs2_server_config() {
     "http://127.0.0.1:${FRAGHUB_API_PORT}/api/matches/webhook" "${FRAGHUB_WEBHOOK_SECRET:-}" ||
     fail "Nao foi possivel gravar o config_override.cfg do MatchZy (FRAGHUB_WEBHOOK_SECRET ausente ou curto; rode secrets.sh)."
   fraghub_log "INFO" "MatchZy: webhook -> http://127.0.0.1:${FRAGHUB_API_PORT}/api/matches/webhook."
+  fraghub_write_matchzy_knife_override "${game}/cfg/MatchZy/knife_override.cfg" \
+    "http://127.0.0.1:${FRAGHUB_API_PORT}/api/matches/webhook" "${FRAGHUB_WEBHOOK_SECRET:-}" ||
+    fail "Nao foi possivel gravar o knife_override.cfg do MatchZy."
   chown -R "${FRAGHUB_INSTALL_USER}:${FRAGHUB_INSTALL_USER}" "${game}/cfg" 2>/dev/null || true
 }
 
