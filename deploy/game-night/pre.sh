@@ -2,7 +2,7 @@
 # FragHub game-night: hook pre.sh da imagem joedwards32/cs2.
 # O entry.sh da imagem faz "source" deste arquivo depois de atualizar o jogo e antes de subir o servidor.
 # Ele instala os plugins do versions.lock (conferindo sha256), liga o Metamod no gameinfo.gi
-# (todo update do jogo sobrescreve esse arquivo) e grava as configs do MatchZy e do WeaponPaints.
+# (todo update do jogo sobrescreve esse arquivo) e grava as configs do MatchZy, do CS2-SimpleAdmin e do WeaponPaints.
 # Roda em subshell para o "set -e" não vazar para o entry.sh. Se falhar, o container para:
 # melhor do que subir um servidor sem MatchZy e sem gravar demo.
 
@@ -41,7 +41,12 @@ fraghub_pre() (
     fi
     case "${url}" in
       *.tar.gz) tar xzf "${file}" -C "${csgo}" ;;
-      *.zip) unzip -oq "${file}" -d "${csgo}" ;;
+      # CS2-SimpleAdmin traz counterstrikesharp/ na raiz do ZIP, não addons/.
+      *.zip) if grep -q '^counterstrikesharp/' < <(unzip -Z1 "${file}"); then
+          unzip -oq "${file}" -d "${csgo}/addons"
+        else
+          unzip -oq "${file}" -d "${csgo}"
+        fi ;;
       *) log "formato desconhecido: ${url}"; exit 1 ;;
     esac
     log "${name} ${version} ok"
@@ -77,6 +82,31 @@ fraghub_pre() (
       >"${css}/configs/admins.json"
     log "admins do CounterStrikeSharp gravados"
   fi
+
+  # CS2-SimpleAdmin: bans, mutes e logs no MariaDB local (serviço mariadb do compose, sem porta para fora).
+  # Métricas e checagem de update desligadas: nada sai da VM. Discord fica vazio (padrão do plugin).
+  # O plugin completa o resto do arquivo com os padrões na primeira carga.
+  [[ -n "${FRAGHUB_ADMIN_DB_PASSWORD:-}" ]] || { log "FRAGHUB_ADMIN_DB_PASSWORD vazio (rode ./gerar-env.sh)"; exit 1; }
+  local sa_cfg="${css}/configs/plugins/CS2-SimpleAdmin"
+  mkdir -p "${sa_cfg}"
+  (
+    umask 077
+    jq -n --arg pw "${FRAGHUB_ADMIN_DB_PASSWORD}" '{
+      ConfigVersion: 25,
+      DatabaseConfig: {
+        DatabaseType: "MySQL",
+        DatabaseHost: "mariadb",
+        DatabasePort: 3306,
+        DatabaseUser: "fraghub_admin",
+        DatabasePassword: $pw,
+        DatabaseName: "fraghub_admin"
+      },
+      EnableMetrics: false,
+      EnableUpdateCheck: false,
+      Timezone: "America/Sao_Paulo"
+    }' >"${sa_cfg}/CS2-SimpleAdmin.json"
+  )
+  log "config do CS2-SimpleAdmin gravada"
 
   # WeaponPaints: só com o perfil skins. Sem ele, o plugin vai para plugins/disabled (a CSS ignora essa pasta).
   local wp="${css}/plugins/WeaponPaints"

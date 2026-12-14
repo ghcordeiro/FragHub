@@ -1,6 +1,7 @@
 # FragHub game-night: servidor privado de CS2 com MatchZy, para a noite de jogo.
 # Uso: ./gerar-env.sh && docker compose up -d   (detalhes no README.md desta pasta)
-# Skins (opcional, risco de ban do GSLT): COMPOSE_PROFILES=skins no .env.
+# O MariaDB sobe sempre (bans/mutes do CS2-SimpleAdmin). Skins (opcional, risco de ban do GSLT):
+# COMPOSE_PROFILES=skins no .env.
 #
 # Sobre tickrate: o CS2 usa subtick a 64 tick fixos. Não existe variável de tickrate.
 
@@ -43,10 +44,15 @@ services:
       TV_PW: ${TV_PW:?rode ./gerar-env.sh}
       TV_RELAY_PW: ${TV_PW:?rode ./gerar-env.sh}
       CS2_LOG: "on"
+      # Desde o update de out/2026 o mp_backup_round_auto só grava os backups de rodada com esta opção;
+      # sem ela o .restore do MatchZy falha ("matchzy_..._round01.txt is missing or incomplete").
+      # Argumentos extras: CS2_ADDITIONAL_ARGS no .env (somados aqui).
+      CS2_ADDITIONAL_ARGS: -allow_round_backup_files ${CS2_ADDITIONAL_ARGS:-}
       # Lidas pelo pre.sh
       FRAGHUB_PROFILES: ${COMPOSE_PROFILES:-}
       FRAGHUB_ADMINS: ${FRAGHUB_ADMINS:-}
       FRAGHUB_SKINS_DB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:?rode ./gerar-env.sh}
+      FRAGHUB_ADMIN_DB_PASSWORD: ${FRAGHUB_ADMIN_DB_PASSWORD:?rode ./gerar-env.sh}
     volumes:
       - cs2:/home/steam/cs2-dedicated
       - ${FRAGHUB_DEMOS_DIR:-./demos}:/home/steam/cs2-dedicated/game/csgo/demos
@@ -63,22 +69,25 @@ services:
         condition: service_completed_successfully
       mariadb:
         condition: service_healthy
-        required: false  # só existe no perfil skins
 
   mariadb:
-    profiles: [skins]
-    # Sem ports: o banco só é acessível pela rede interna do compose.
+    # Sem ports: o banco só é acessível pela rede interna do compose, nunca de fora da VM.
     image: mariadb:11.4
-    container_name: fraghub-skins-db
+    container_name: fraghub-db
     restart: unless-stopped
+    # Cria/atualiza banco e usuário fraghub_admin (CS2-SimpleAdmin) a cada start; ver o script.
+    entrypoint: ["sh", "/fraghub/mariadb-init.sh"]
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "1"
-      # O usuário fraghub_skins só tem acesso ao banco fraghub_skins.
+      # Cada usuário só tem acesso ao próprio banco: fraghub_skins (WeaponPaints) e fraghub_admin.
       MARIADB_DATABASE: fraghub_skins
       MARIADB_USER: fraghub_skins
       MARIADB_PASSWORD: ${FRAGHUB_SKINS_DB_PASSWORD:?rode ./gerar-env.sh}
+      FRAGHUB_ADMIN_DB_PASSWORD: ${FRAGHUB_ADMIN_DB_PASSWORD:?rode ./gerar-env.sh}
     volumes:
+      # O nome "skins-db" ficou da época em que o banco era só das skins; trocar perderia os dados.
       - skins-db:/var/lib/mysql
+      - ./mariadb-init.sh:/fraghub/mariadb-init.sh:ro
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s

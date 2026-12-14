@@ -6,9 +6,10 @@ ligada só no domingo. Não depende do instalador do FragHub.
 
 | Arquivo | Para quê |
 |---|---|
-| `docker-compose.yml` | Servidor (`joedwards32/cs2:5.0.1`) e, no perfil `skins`, o MariaDB |
+| `docker-compose.yml` | Servidor (`joedwards32/cs2:5.0.1`) e MariaDB local (sem porta para fora da VM) |
 | `pre.sh` | Roda no container antes do CS2: instala os plugins do `versions.lock`, liga o Metamod e grava as configs |
-| `versions.lock` | Metamod, CounterStrikeSharp, MatchZy (e WeaponPaints) com versão, URL e sha256 |
+| `versions.lock` | Metamod, CounterStrikeSharp, MatchZy, CS2-SimpleAdmin (e WeaponPaints) com versão, URL e sha256 |
+| `mariadb-init.sh` | Entrypoint do MariaDB: cria/atualiza o banco e o usuário `fraghub_admin` a cada start |
 | `cfg/MatchZy/config_override.cfg` | Ajustes do MatchZy (knife, ready, demos) |
 | `gerar-env.sh` | Cria o `.env`: gera as senhas e pede o GSLT |
 | `cloud-init.yaml` | Prepara a VM Ubuntu 24.04: Docker, UFW, swap, repo |
@@ -16,7 +17,8 @@ ligada só no domingo. Não depende do instalador do FragHub.
 | `oci-up.sh` / `oci-down.sh` | Liga e desliga a VM e mostra o IP |
 
 Versões fixadas em 12/12/2026: Metamod 2.0.0.1494, CounterStrikeSharp 1.0.381 (with-runtime),
-MatchZy 0.9.3. Skins: WeaponPaints build-484, AnyBaseLib 0.9.4, PlayerSettings 0.9.4, MenuManager 1.4.1.
+MatchZy 0.9.3, CS2-SimpleAdmin build-1.9.1 (com AnyBaseLib 0.9.4, PlayerSettings 0.9.4 e
+MenuManager 1.4.1). Skins: WeaponPaints build-484.
 
 ## 1. Criar o GSLT (uma vez)
 
@@ -65,9 +67,16 @@ Com `restart: unless-stopped`, o container volta sozinho a cada boot da VM.
 A senha dos jogadores aparece no fim do `gerar-env.sh`. Para ver de novo:
 `ssh ubuntu@IP grep CS2_PW /opt/FragHub/deploy/game-night/.env`.
 
-Admins (MatchZy e CounterStrikeSharp com `@css/root`: `.map`, `.start`, `.forceready`, `.restore <rodada>`, `!kick`):
-ponha os SteamID64 em `FRAGHUB_ADMINS` no `.env`, separados por vírgula, e rode `docker compose up -d`.
+Admins (MatchZy, CounterStrikeSharp e CS2-SimpleAdmin com `@css/root`: `.map`, `.start`, `.forceready`,
+`.restore <rodada>`, `!kick`, `!ban`, `!admin`): ponha os SteamID64 em `FRAGHUB_ADMINS` no `.env`, separados por
+vírgula, e rode `docker compose up -d`. Comandos na seção [Admin (CS2-SimpleAdmin)](#admin-cs2-simpleadmin).
 Jogadores voltam a rodada atual com `.stop` dos dois times (só se ninguém levou dano).
+
+Backup de rodada: o compose sobe o CS2 com `-allow_round_backup_files` (via `CS2_ADDITIONAL_ARGS`). Desde o
+update de out/2026, sem essa opção o `mp_backup_round_auto` não grava os `matchzy_<id>_<mapa>_round<N>.txt` em
+`game/csgo/` e o `.restore <rodada>` falha com `... is missing or incomplete`. Para mais argumentos, ponha
+`CS2_ADDITIONAL_ARGS=...` no `.env`: eles são somados a esse. O backup `round<N>` é o placar depois de N rodadas; o MatchZy só grava o
+`.json` dele quando a rodada seguinte começa, então `.restore N` só funciona a partir daí.
 
 ## 4. Domingo
 
@@ -97,6 +106,39 @@ Na partida (chat):
 Console do servidor sem RCON exposto: `ssh -t ubuntu@IP docker attach --sig-proxy=false fraghub-cs2`
 (sair com `Ctrl+P` `Ctrl+Q`). RCON só local: `ssh -L 27015:127.0.0.1:27015 ubuntu@IP` e um cliente
 RCON apontando para `127.0.0.1:27015`.
+
+## Admin (CS2-SimpleAdmin)
+
+O [CS2-SimpleAdmin](https://github.com/daffyyyy/CS2-SimpleAdmin) dá kick, ban, mute, slay e troca de mapa para
+quem está em `FRAGHUB_ADMINS`. Bans, mutes e o histórico ficam no banco `fraghub_admin` do MariaDB local (volume
+`skins-db`, persistente). A senha é `FRAGHUB_ADMIN_DB_PASSWORD` no `.env` (o `gerar-env.sh` gera). A config
+(`configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json`) é regravada pelo `pre.sh` a cada start com métricas e
+checagem de update desligadas e sem webhook do Discord: nada sai da VM. As mensagens saem em pt-BR.
+
+No chat use `!comando` (ou `/comando`, que não aparece para os outros); no console ou RCON, `css_comando`.
+Alvo: `#userid` (veja em `!players`) ou parte do nome. Tempo em minutos, `0` = permanente.
+
+| Comando | O que faz |
+|---|---|
+| `!admin` | Menu de admin (jogadores, servidor, bans) |
+| `!players` / `!who <alvo>` | Lista jogadores com `#userid` / mostra dados de um jogador |
+| `!kick <alvo> [motivo]` | Expulsa |
+| `!ban <alvo> [minutos] [motivo]` / `!addban <steamid64> [minutos] [motivo]` | Bane (conectado / por SteamID) |
+| `!unban <steamid64 ou nome>` | Tira o ban |
+| `!mute` / `!gag` / `!silence <alvo> [minutos] [motivo]` | Corta voz / chat / os dois (`!unmute`, `!ungag`, `!unsilence`) |
+| `!warn <alvo> [motivo]` | Advertência |
+| `!slay <alvo>` / `!slap <alvo> [dano]` | Mata / dá um tapa |
+| `!team <alvo> <ct\|t\|spec>` | Troca de time |
+| `!map <mapa>` / `!wsmap <id>` | Troca o mapa / mapa da Workshop |
+| `!rr` | Reinicia a partida |
+| `!say` / `!csay` / `!asay <mensagem>` | Mensagem como admin no chat / no centro / só para admins |
+| `!history <alvo>` / `!penalties` | Histórico de punições |
+
+`!map`, `!rr`, `!team`, `!asay` e `!ban` também existem no MatchZy: com `!` os dois plugins recebem o comando.
+Durante a partida prefira os comandos do MatchZy com ponto (`.map`, `.restart`).
+
+Conferir pelo RCON (túnel da seção 4): `css_plugins list` deve listar `CS2-SimpleAdmin`. Tabelas no banco:
+`docker exec fraghub-db sh -c 'mariadb -ufraghub_admin -p"$FRAGHUB_ADMIN_DB_PASSWORD" fraghub_admin -e "show tables"'`.
 
 ## 5. Baixar as demos
 
@@ -143,13 +185,14 @@ Para ligar, no `.env` da VM:
 COMPOSE_PROFILES=skins
 ```
 
-e `docker compose up -d`. Isso sobe um MariaDB (`mariadb:11.4`) só na rede interna, com o banco
-`fraghub_skins` e um usuário `fraghub_skins` com acesso só a ele. O `pre.sh` instala WeaponPaints e
-dependências, grava a config e põe `FollowCS2ServerGuidelines=false` na CounterStrikeSharp. No jogo:
+e `docker compose up -d`. O WeaponPaints usa o mesmo MariaDB (`mariadb:11.4`, só na rede interna), com o banco
+`fraghub_skins` e um usuário `fraghub_skins` com acesso só a ele. O `pre.sh` instala o WeaponPaints,
+grava a config e põe `FollowCS2ServerGuidelines=false` na CounterStrikeSharp. No jogo:
 `!ws`, `!knife`, `!gloves`, `!agents`, `!music`.
 
 Para desligar: esvazie `COMPOSE_PROFILES` e rode `docker compose up -d`. O WeaponPaints vai para
-`plugins/disabled` e a trava volta a `true`. O MariaDB fica parado com os dados no volume `skins-db`.
+`plugins/disabled` e a trava volta a `true`. O MariaDB continua de pé (o SimpleAdmin usa) e os dados das skins
+ficam no volume `skins-db`.
 
 ## Atualizar plugins
 
@@ -167,5 +210,8 @@ plugin falhou. Depois de update grande do CS2, a CounterStrikeSharp às vezes pr
 - **Ninguém conecta:** confira `sudo ufw status` (27015/udp), a Security List na Oracle e se o
   container está de pé (`docker ps`).
 - **`[fraghub] pre.sh falhou`:** leia as linhas `[fraghub]` em `docker logs fraghub-cs2`.
+- **`FRAGHUB_ADMIN_DB_PASSWORD vazio` ou `rode ./gerar-env.sh` no `docker compose up`:** `.env` antigo; rode
+  `./gerar-env.sh` (só gera o que falta) e suba de novo.
+- **SimpleAdmin sem banco:** `docker logs fraghub-db` e `docker logs fraghub-cs2 2>&1 | grep -i simpleadmin`.
 - **Lag:** suba para 4 OCPU (console da Oracle: *Edit shape*, com a VM parada).
 - **Demo não aparece:** a pasta `demos` precisa ser do uid 1000 (`sudo chown 1000:1000 demos`).
