@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import * as queueService from '../services/queueService';
 import { loadEnv } from '../config/env';
 import logger from '../logger';
+import { authMiddleware } from '../middleware/auth';
 
 /**
  * Queue Routes (Phase 5 Matchmaking)
@@ -14,6 +15,8 @@ import logger from '../logger';
 export function createQueueRouter(knex: Knex): Router {
   const router = Router();
   const env = loadEnv();
+  // Sem isto req.user nunca existe: toda rota dá 401 e o front renova a sessão a cada poll.
+  router.use(authMiddleware);
 
   const queueConfig = {
     maxQueueSize: 10,

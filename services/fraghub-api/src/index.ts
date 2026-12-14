@@ -43,9 +43,6 @@ app.use('/api', liveRouter);
 app.use('/api', matchesRouter);
 app.use('/api', playersRouter);
 app.use('/api/skins', skinsRouter);
-app.use('/api/queue', (_req, _res, next) => {
-  next();
-});
 app.use('/api/queue', createQueueRouter(getKnex()));
 app.use(['/admin', '/api/admin'], adminRouter);
 
