@@ -28,6 +28,8 @@ export function RegisterPage() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) errors.email = 'Email inválido'
 
     if (formData.password.length < 8) errors.password = 'Senha deve ter pelo menos 8 caracteres'
+    else if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password))
+      errors.password = 'Senha precisa de letra maiúscula, letra minúscula e número'
 
     if (formData.password !== formData.confirmPassword)
       errors.confirmPassword = 'Senhas não correspondem'
@@ -51,7 +53,7 @@ export function RegisterPage() {
 
     try {
       const response = await httpClient.post<AuthResponse>('/auth/register', {
-        name: formData.name,
+        displayName: formData.name,
         email: formData.email,
         password: formData.password,
       })
