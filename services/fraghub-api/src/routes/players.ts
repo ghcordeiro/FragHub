@@ -13,6 +13,8 @@ import {
   findUserById,
   listPublicPlayersWithStats,
   type PublicListSort,
+  teamspeakUidColumn,
+  teamspeakUids,
   updateUserProfile,
 } from '../services/userService';
 import { levelFromEloRating } from '../utils/elo';
@@ -56,19 +58,21 @@ const patchMeSchema = z
       .max(32, 'displayName must be at most 32 characters')
       .regex(/^[\p{L}\p{N} _.-]+$/u, 'displayName contains invalid characters')
       .optional(),
-    // UID da identidade do TeamSpeak (base64: 28 caracteres no TS3, 44 no TS6). "" ou null desvincula.
-    teamspeakUid: z
-      .union([
-        z.literal(''),
+    // UIDs das identidades do TeamSpeak (base64: 28 caracteres no TS3, 44 no TS6), um por computador.
+    // [] ou null desvincula.
+    teamspeakUids: z
+      .array(
         z
           .string()
           .trim()
           .regex(/^[A-Za-z0-9+/]{27,43}=$/, 'invalid TeamSpeak UID'),
-      ])
+      )
+      .max(5, 'at most 5 TeamSpeak UIDs')
+      .refine((l) => new Set(l).size === l.length, 'duplicate TeamSpeak UID')
       .nullable()
       .optional(),
   })
-  .refine((d) => d.displayName !== undefined || d.teamspeakUid !== undefined, {
+  .refine((d) => d.displayName !== undefined || d.teamspeakUids !== undefined, {
     message: 'Nothing to update',
   });
 
@@ -135,7 +139,7 @@ router.get(
         level: levelFromEloRating(user.elo_rating),
         eloRating: user.elo_rating,
         steamId: user.steam_id,
-        teamspeakUid: user.teamspeak_uid,
+        teamspeakUids: teamspeakUids(user.teamspeak_uid),
         role: user.role,
         createdAt: user.created_at,
         stats: {
@@ -169,10 +173,10 @@ router.patch(
     }
     const uid = req.user!.id;
     try {
-      const { displayName, teamspeakUid } = parsed.data;
+      const { displayName, teamspeakUids: uids } = parsed.data;
       await updateUserProfile(db, uid, {
         ...(displayName !== undefined && { display_name: displayName }),
-        ...(teamspeakUid !== undefined && { teamspeak_uid: teamspeakUid || null }),
+        ...(uids !== undefined && { teamspeak_uid: teamspeakUidColumn(uids ?? []) }),
       });
       const fresh = await findUserById(db, uid);
       if (!fresh) {
@@ -185,7 +189,7 @@ router.patch(
         level: levelFromEloRating(fresh.elo_rating),
         eloRating: fresh.elo_rating,
         steamId: fresh.steam_id,
-        teamspeakUid: fresh.teamspeak_uid,
+        teamspeakUids: teamspeakUids(fresh.teamspeak_uid),
         role: fresh.role,
       });
     } catch (e) {

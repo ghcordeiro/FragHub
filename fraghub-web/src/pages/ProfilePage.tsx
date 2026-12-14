@@ -42,7 +42,6 @@ export function ProfilePage() {
         setIsLoading(true)
         const playerData = await playerService.getCurrentPlayer()
         setEditedName(playerData.name)
-        setTsUid(playerData.teamspeakUid ?? '')
         const statsData = await playerService.getPlayerStats(playerData.id)
         setPlayer({
           ...playerData,
@@ -107,20 +106,23 @@ export function ProfilePage() {
     }
   }
 
-  const handleTeamspeakSave = async () => {
+  const saveTeamspeakUids = async (uids: string[]) => {
     if (!player) return
     setIsSavingTs(true)
     try {
-      const saved = await playerService.updateTeamspeakUid(tsUid.trim())
-      setPlayer({ ...player, teamspeakUid: saved })
-      setTsUid(saved ?? '')
+      const saved = await playerService.updateTeamspeakUids(uids)
+      setPlayer({ ...player, teamspeakUids: saved })
+      setTsUid('')
       setError(null)
     } catch {
-      setError('UID do TeamSpeak inválido (copie o identificador único da sua identidade no cliente)')
+      setError(
+        'UID do TeamSpeak inválido ou repetido (copie o identificador único da sua identidade no cliente; até 5)'
+      )
     } finally {
       setIsSavingTs(false)
     }
   }
+  const tsUids = player?.teamspeakUids ?? []
 
   const handleSteamUnlink = async () => {
     if (!player) return
@@ -251,12 +253,32 @@ export function ProfilePage() {
             <div className={styles.steamSection}>
               <h3 className={styles.steamTitle}>TeamSpeak</h3>
               <p className={styles.steamId}>
-                {player.teamspeakUid
+                {tsUids.length > 0
                   ? 'Vinculado: no round faca você vai sozinho para o canal do seu time.'
-                  : 'Cole o identificador único (UID) da sua identidade, nas configurações de identidade do cliente TeamSpeak. Sem UID, usamos seu apelido no TeamSpeak igual ao nome daqui.'}
+                  : 'Cole o identificador único (UID) da sua identidade, nas configurações de identidade do cliente TeamSpeak. Sem UID, usamos seu apelido no TeamSpeak igual ao nome daqui.'}{' '}
+                Cada computador tem uma identidade diferente: dá para cadastrar mais de um UID (um
+                por computador, até 5).
               </p>
+              {tsUids.length > 0 && (
+                <ul aria-label="UIDs do TeamSpeak cadastrados">
+                  {tsUids.map((u) => (
+                    <li key={u} className={styles.steamId}>
+                      <code>{u}</code>{' '}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isSavingTs}
+                        aria-label={`Remover UID ${u}`}
+                        onClick={() => saveTeamspeakUids(tsUids.filter((x) => x !== u))}
+                      >
+                        Remover
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <label htmlFor="ts-uid" className={styles.steamId}>
-                UID do TeamSpeak
+                Adicionar UID do TeamSpeak
               </label>
               <input
                 id="ts-uid"
@@ -266,8 +288,14 @@ export function ProfilePage() {
                 placeholder="ex.: abc123...="
                 onChange={(e) => setTsUid(e.target.value)}
               />
-              <Button variant="ghost" size="sm" isLoading={isSavingTs} onClick={handleTeamspeakSave}>
-                Salvar
+              <Button
+                variant="ghost"
+                size="sm"
+                isLoading={isSavingTs}
+                disabled={!tsUid.trim() || tsUids.length >= 5}
+                onClick={() => saveTeamspeakUids([...tsUids, tsUid.trim()])}
+              >
+                Adicionar
               </Button>
             </div>
 

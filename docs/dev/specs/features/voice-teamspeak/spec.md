@@ -34,8 +34,10 @@ Liga quando `TS_WEBQUERY_URL` e `TS_WEBQUERY_API_KEY` estão no `.env` da API. O
 `write` (`apikeyadd scope=write lifetime=0`); não precisa de `manage`.
 
 ### VOICE-REQ-003 - Vínculo jogador ↔ TeamSpeak
-Campo `users.teamspeak_uid` (migração 012), editável em `PATCH /api/players/me`
-(`{"teamspeakUid": "<uid>"}`; `""` ou `null` desvincula) e na página de perfil. O UID é o
+Campo `users.teamspeak_uid` (migração 012; VARCHAR(255) desde a 013, UIDs separados por vírgula),
+editável em `PATCH /api/players/me` (`{"teamspeakUids": ["<uid>", ...]}`, até 5, sem repetir; `[]`
+ou `null` desvincula) e na página de perfil. Cada computador tem sua identidade, então o jogador
+pode cadastrar um UID por computador; casa o que estiver conectado. O UID é o
 identificador da identidade do cliente (base64: 28 caracteres no TS3, 44 no TS6), estável mesmo se o
 apelido mudar. Sem UID, casa pelo apelido do TeamSpeak igual (sem diferenciar maiúsculas) ao nome
 no FragHub ou ao nome no jogo, só se um único cliente tiver esse apelido. Com UID salvo e cliente

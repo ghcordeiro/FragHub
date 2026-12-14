@@ -2,6 +2,7 @@ import type { Knex } from 'knex';
 import { loadEnv } from '../config/env';
 import logger from '../logger';
 import { createTeamSpeakProvider } from './teamspeakVoice';
+import { teamspeakUids } from './userService';
 
 /**
  * Voz (TeamSpeak hoje, Discord depois): move os jogadores para o canal do time no início do
@@ -24,7 +25,8 @@ export type KnifePlayer = { steamId: string; name?: string; side: 'ct' | 't' };
 /** Linha de users para o vínculo jogador -> voz. */
 export type VoiceLink = {
   steamId: string;
-  teamspeakUid: string | null;
+  /** Um UID por computador do jogador; vazio = sem vínculo. */
+  teamspeakUids: string[];
   displayName: string | null;
 };
 export type VoiceChannels = { lobby: string; teamA: string; teamB: string };
@@ -54,7 +56,7 @@ const norm = (s: string | null | undefined) => (s ?? '').trim().toLowerCase();
 /**
  * Quem vai para qual canal. O lado no round faca define o time: CT = Time A, TR = Time B
  * (o canal fica com o time a partida toda, mesmo com a troca de lado no intervalo).
- * Vínculo: UID do TeamSpeak salvo no perfil; sem UID, apelido igual ao nome no FragHub ou no jogo
+ * Vínculo: UIDs do TeamSpeak salvos no perfil (qualquer um conectado serve); sem UID, apelido igual ao nome no FragHub ou no jogo
  * (só se um único cliente tiver esse apelido).
  */
 export function planejarMovimentos(
@@ -69,8 +71,9 @@ export function planejarMovimentos(
   const ausentes: string[] = [];
   for (const j of jogadores) {
     const v = porSteam.get(j.steamId);
-    let cliente = v?.teamspeakUid ? conectados.find((c) => c.uid === v.teamspeakUid) : undefined;
-    if (!cliente && !v?.teamspeakUid) {
+    const uids = v?.teamspeakUids ?? [];
+    let cliente = conectados.find((c) => !usados.has(c.id) && uids.includes(c.uid));
+    if (!cliente && uids.length === 0) {
       const nomes = new Set([norm(v?.displayName), norm(j.name)].filter(Boolean));
       const iguais = conectados.filter((c) => !usados.has(c.id) && nomes.has(norm(c.nickname)));
       if (iguais.length === 1) cliente = iguais[0];
@@ -125,7 +128,7 @@ export async function moverParaTimes(
             .select('steam_id', 'teamspeak_uid', 'display_name');
     const vinculos = rows.map((r) => ({
       steamId: String(r.steam_id),
-      teamspeakUid: r.teamspeak_uid,
+      teamspeakUids: teamspeakUids(r.teamspeak_uid),
       displayName: r.display_name,
     }));
     const conectados = await provider.jogadoresConectados();

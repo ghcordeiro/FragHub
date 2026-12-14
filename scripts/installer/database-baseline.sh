@@ -199,6 +199,7 @@ apply_migrations() {
 010|admin_panel|${FRAGHUB_DB_MIGRATIONS_DIR}/010_admin_panel.sql
 011|hltv_rating_scrims|${FRAGHUB_DB_MIGRATIONS_DIR}/011_hltv_rating_scrims.sql
 012|users_teamspeak_uid|${FRAGHUB_DB_MIGRATIONS_DIR}/012_users_teamspeak_uid.sql
+013|users_teamspeak_uids|${FRAGHUB_DB_MIGRATIONS_DIR}/013_users_teamspeak_uids.sql
 EOF
 }
 

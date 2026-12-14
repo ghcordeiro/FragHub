@@ -61,8 +61,8 @@ describe('planejarMovimentos', () => {
     const { movimentos, ausentes } = planejarMovimentos(
       jogadores,
       [
-        { steamId: steam(1), teamspeakUid: uid(1), displayName: 'Fulano' },
-        { steamId: steam(2), teamspeakUid: null, displayName: 'Beltrano' },
+        { steamId: steam(1), teamspeakUids: [uid(1)], displayName: 'Fulano' },
+        { steamId: steam(2), teamspeakUids: [], displayName: 'Beltrano' },
       ],
       conectados,
       canais,
@@ -80,7 +80,7 @@ describe('planejarMovimentos', () => {
         { steamId: steam(1), side: 'ct', name: 'Fulano' },
         { steamId: steam(2), side: 't', name: 'Zé' },
       ],
-      [{ steamId: steam(1), teamspeakUid: uid(1), displayName: 'Fulano' }],
+      [{ steamId: steam(1), teamspeakUids: [uid(1)], displayName: 'Fulano' }],
       [
         { id: '5', uid: uid(7), nickname: 'Fulano', channelId: '10' },
         { id: '6', uid: uid(8), nickname: 'zé', channelId: '10' },
@@ -90,6 +90,19 @@ describe('planejarMovimentos', () => {
     );
     expect(movimentos).toEqual([]);
     expect(ausentes).toEqual([steam(1), steam(2)]);
+  });
+  it('jogador com 2 UIDs (PC e notebook) casa pelo que estiver conectado', () => {
+    const { movimentos, ausentes } = planejarMovimentos(
+      [{ steamId: steam(1), side: 't', name: 'Fulano' }],
+      [{ steamId: steam(1), teamspeakUids: [uid(1), uid(2)], displayName: 'Fulano' }],
+      [
+        { id: '5', uid: uid(7), nickname: 'Fulano', channelId: '10' },
+        { id: '6', uid: uid(2), nickname: 'notebook', channelId: '10' },
+      ],
+      canais,
+    );
+    expect(ausentes).toEqual([]);
+    expect(movimentos.map((m) => [m.cliente.id, m.canal])).toEqual([['6', 'Time B']]);
   });
 });
 
@@ -153,7 +166,7 @@ describe('moverParaTimes', () => {
         { steamId: steam(2), side: 'ct' },
       ],
       fakeKnex([
-        { steam_id: steam(1), teamspeak_uid: uid(1), display_name: 'A' },
+        { steam_id: steam(1), teamspeak_uid: `${uid(3)},${uid(1)}`, display_name: 'A' }, // 2 UIDs na coluna
         { steam_id: steam(2), teamspeak_uid: uid(2), display_name: 'B' },
       ]),
       provider,
