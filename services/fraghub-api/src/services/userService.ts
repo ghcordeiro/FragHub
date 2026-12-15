@@ -39,6 +39,8 @@ export type PublicPlayerListRow = {
   deaths: number;
   assists: number;
   matches_played: number;
+  wins: number;
+  losses: number;
 };
 
 export async function findUserByEmail(trx: Knex, email: string): Promise<UserRow | undefined> {
@@ -133,8 +135,19 @@ function orderClausePublicList(sort: PublicListSort): string {
   }
 }
 
+/** Ranking: só quem tem pelo menos uma partida gravada pelo webhook. */
 export async function countPublicUsers(trx: Knex): Promise<number> {
-  const row = await trx('users').whereNull('banned_at').count<{ cnt: string }>('id as cnt').first();
+  const row = await trx('users as u')
+    .whereNull('u.banned_at')
+    .whereExists(function () {
+      void this.select(trx.raw('1'))
+        .from('stats as s')
+        .innerJoin('matches as m', 'm.id', 's.match_id')
+        .whereRaw('s.user_id = u.id')
+        .whereNotNull('m.webhook_source');
+    })
+    .count<{ cnt: string }>('u.id as cnt')
+    .first();
   return Number(row?.cnt ?? 0);
 }
 
@@ -150,18 +163,24 @@ export async function listPublicPlayersWithStats(
            COALESCE(st.kills, 0) AS kills,
            COALESCE(st.deaths, 0) AS deaths,
            COALESCE(st.assists, 0) AS assists,
-           COALESCE(st.matches_played, 0) AS matches_played
+           COALESCE(st.matches_played, 0) AS matches_played,
+           COALESCE(st.wins, 0) AS wins,
+           COALESCE(st.losses, 0) AS losses
     FROM users u
     LEFT JOIN (
-      SELECT user_id,
-             SUM(kills) AS kills,
-             SUM(deaths) AS deaths,
-             SUM(assists) AS assists,
-             COUNT(DISTINCT match_id) AS matches_played
-      FROM stats
-      GROUP BY user_id
+      SELECT s.user_id,
+             SUM(s.kills) AS kills,
+             SUM(s.deaths) AS deaths,
+             SUM(s.assists) AS assists,
+             COUNT(DISTINCT s.match_id) AS matches_played,
+             SUM(m.winner = s.team) AS wins,
+             SUM(m.winner IN ('team1', 'team2') AND m.winner <> s.team) AS losses
+      FROM stats s
+      INNER JOIN matches m ON m.id = s.match_id AND m.webhook_source IS NOT NULL
+      WHERE s.user_id IS NOT NULL
+      GROUP BY s.user_id
     ) st ON st.user_id = u.id
-    WHERE u.banned_at IS NULL
+    WHERE u.banned_at IS NULL AND st.matches_played > 0
     ORDER BY ${order}
     LIMIT ? OFFSET ?
     `,

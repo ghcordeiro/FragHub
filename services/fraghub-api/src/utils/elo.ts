@@ -1,34 +1,45 @@
 /**
- * ELO-REQ-004: Map ELO rating to level 1-10
- * Level mapping (Faceit-style, per README):
- * - Level 1: 100–500
- * - Level 2: 501–750
- * - Level 3: 751–900
- * - Level 4: 901–1050 (initial level for new players at 1000 ELO)
- * - Level 5: 1051–1200
- * - Level 6: 1201–1350
- * - Level 7: 1351–1530
- * - Level 8: 1531–1750
- * - Level 9: 1751–2000
- * - Level 10: 2001+
+ * Escala de níveis do FragHub (1–10), derivada do ELO. Escala própria: quem chega (1000) entra no 5, no meio, e sobe
+ * ou desce em degraus de 50 a 75 pontos perto do início (≈ 3 a 5 vitórias com K = 30), mais largos no topo.
+ * Cinco faixas com nome, duas por faixa (o portal dá a cor).
+ * Tabela documentada em docs/dev/specs/project/LEVELS.md; o plugin fraghub-tags mostra só o número.
  */
-const ELO_LEVEL_BRACKETS = [
-  { min: 100, max: 500, level: 1 },
-  { min: 501, max: 750, level: 2 },
-  { min: 751, max: 900, level: 3 },
-  { min: 901, max: 1050, level: 4 },
-  { min: 1051, max: 1200, level: 5 },
-  { min: 1201, max: 1350, level: 6 },
-  { min: 1351, max: 1530, level: 7 },
-  { min: 1531, max: 1750, level: 8 },
-  { min: 1751, max: 2000, level: 9 },
-  { min: 2001, max: Infinity, level: 10 },
-];
+export const ELO_LEVELS = [
+  { level: 1, min: 0 },
+  { level: 2, min: 800 },
+  { level: 3, min: 875 },
+  { level: 4, min: 950 },
+  { level: 5, min: 1000 },
+  { level: 6, min: 1050 },
+  { level: 7, min: 1125 },
+  { level: 8, min: 1200 },
+  { level: 9, min: 1300 },
+  { level: 10, min: 1450 },
+] as const;
+
+export const LEVEL_TIERS = ['Recruta', 'Soldado', 'Combatente', 'Veterano', 'Comandante'] as const;
 
 export function levelFromEloRating(elo: number | null | undefined): number | null {
   if (elo == null || Number.isNaN(elo)) {
     return null;
   }
-  const bracket = ELO_LEVEL_BRACKETS.find((b) => elo >= b.min && elo <= b.max);
-  return bracket ? bracket.level : null;
+  let level = 1;
+  for (const b of ELO_LEVELS) if (elo >= b.min) level = b.level;
+  return level;
+}
+
+/** Nível, faixa e quanto falta para o próximo (null no 10). */
+export function levelProgress(elo: number): {
+  level: number;
+  tier: string;
+  min: number;
+  next: number | null;
+} {
+  const level = levelFromEloRating(elo) ?? 1;
+  return {
+    level,
+    tier: LEVEL_TIERS[Math.floor((level - 1) / 2)],
+    min: ELO_LEVELS[level - 1].min,
+    next: level < 10 ? ELO_LEVELS[level].min : null,
+  };
 }

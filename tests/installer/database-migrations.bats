@@ -58,20 +58,24 @@ assert_full_schema() {
   column_exists users teamspeak_uid
   column_exists users avatar_url
   column_exists users shadow
+  column_exists stats damage
+  column_exists stats clutch_1v2
+  column_exists matches round_history
+  column_exists elo_history performance_change
   [ "$(sql "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.columns WHERE table_schema='${TEST_DB}' AND table_name='users' AND column_name='teamspeak_uid';")" == "255" ]
   column_exists queue_sessions match_format
   column_exists scrims state
   column_exists scrim_teams captain_id
 }
 
-@test "instalacao nova aplica 001 a 015, incluindo 011 antes de 012" {
+@test "instalacao nova aplica 001 a 016, incluindo 011 antes de 012" {
   apply_migrations_baseline
   [ "$status" -eq 0 ]
 
   assert_full_schema
   [ "$(sql "SELECT GROUP_CONCAT(version ORDER BY version) FROM schema_migrations;")" == \
-    "001,002,003,004,005,006,007,008,009,010,011,012,013,014,015" ]
-  [ "$(sql "SELECT version FROM schema_migrations ORDER BY applied_at DESC, version DESC LIMIT 1;")" == "015" ]
+    "001,002,003,004,005,006,007,008,009,010,011,012,013,014,015,016" ]
+  [ "$(sql "SELECT version FROM schema_migrations ORDER BY applied_at DESC, version DESC LIMIT 1;")" == "016" ]
 }
 
 @test "reexecutar o baseline num banco ja migrado nao faz nada" {

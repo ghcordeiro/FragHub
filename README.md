@@ -121,7 +121,7 @@ ARM hosts do not work: the CS2 dedicated server only ships for x86-64.
 | `plugins/csgo/` | SourceMod plugin `fraghub-tags` |
 | `deploy/game-night/` | Docker setup for a private CS2 server |
 
-Ranking uses 10 FACEIT-style levels on top of a simplified Glicko-2 ELO
+Ranking uses FragHub's own 10-level scale on top of a team Elo with a per-player performance adjustment
 (details in [docs/dev/specs/project/LEVELS.md](docs/dev/specs/project/LEVELS.md)).
 
 ## Roadmap

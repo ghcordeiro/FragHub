@@ -7,13 +7,31 @@ import { matchesWebhookLimiter } from '../middleware/rateLimits';
 import { db } from '../db';
 import { notifyMatchComplete } from '../services/discordNotifyService';
 import { updateElo } from '../services/eloUpdateStub';
-import { parseMatchWebhook, withLiveStats } from '../services/matchWebhookPayloads';
+import {
+  parseMatchWebhook,
+  roundHistoryFor,
+  withLiveStats,
+} from '../services/matchWebhookPayloads';
 import { persistWebhookMatch } from '../services/matchWebhookService';
+import {
+  loadMatchPlayers,
+  loadPlayerMatchRows,
+  matchLine,
+  parseRoundHistory,
+  scoreboardLine,
+  summarize,
+} from '../services/playerStatsService';
 import { refreshShadowProfiles } from '../services/shadowUserService';
 import { verifyAccessToken } from '../services/tokenService';
 import { isDuplicateKeyError } from '../utils/dbErrors';
 import * as eloService from '../services/eloService';
-import { setLiveState, clearLiveState, getLiveState } from '../services/liveStateService';
+import {
+  setLiveState,
+  clearLiveState,
+  getLiveState,
+  LIVE_EXTRA_KEYS,
+  type LivePlayerExtra,
+} from '../services/liveStateService';
 import { power, powerEnabled } from '../services/gamePower';
 import { moverParaTimes, voltarAoLobby } from '../services/voiceService';
 import logger from '../logger';
@@ -193,6 +211,12 @@ router.post(
               headshots: Number(s.headshot_kills ?? 0),
               score: Number(s.score ?? 0),
               mvp: Number(s.mvp ?? 0),
+              extra: Object.fromEntries(
+                LIVE_EXTRA_KEYS.filter((k) => Number.isFinite(Number(s[k] ?? NaN))).map((k) => [
+                  k,
+                  Number(s[k]),
+                ]),
+              ) as LivePlayerExtra,
             };
           }),
         });
@@ -253,6 +277,15 @@ router.post(
     let normalized;
     try {
       normalized = parseMatchWebhook(body);
+      if (body.event === 'map_result') {
+        normalized.roundHistory = roundHistoryFor(
+          getLiveState(),
+          Number(body.matchid),
+          Number(body.map_number),
+          normalized.team1Score,
+          normalized.team2Score,
+        );
+      }
       logger.info('[WEBHOOK] Parsed match payload', {
         game: normalized.game,
         source: normalized.source,
@@ -416,39 +449,8 @@ router.get('/matches/:id', async (req: Request, res: Response, next: NextFunctio
       res.status(404).json({ error: 'Match not found' });
       return;
     }
-    const statsRows = await db('stats as s')
-      .leftJoin('users as u', 'u.id', 's.user_id')
-      .where('s.match_id', id)
-      .select(
-        's.steam_id as steamId',
-        's.user_id as userId',
-        'u.display_name as displayName',
-        's.team',
-        's.kills',
-        's.deaths',
-        's.assists',
-        's.headshots',
-        's.mvps',
-        's.score',
-      );
-    const players = statsRows.map((r: Record<string, unknown>) => {
-      const kills = Number(r.kills ?? 0);
-      const deaths = Number(r.deaths ?? 0);
-      const kdr = deaths > 0 ? Math.round((kills / deaths) * 100) / 100 : kills;
-      return {
-        steamId: r.steamId,
-        userId: r.userId != null ? String(r.userId) : null,
-        displayName: r.displayName ?? null,
-        team: r.team,
-        kills,
-        deaths,
-        assists: Number(r.assists ?? 0),
-        headshots: Number(r.headshots ?? 0),
-        mvps: Number(r.mvps ?? 0),
-        score: Number(r.score ?? 0),
-        kdr,
-      };
-    });
+    const rounds = Number(m.team1_score ?? 0) + Number(m.team2_score ?? 0);
+    const players = (await loadMatchPlayers(db, id)).map((p) => scoreboardLine(p, rounds));
     const body: Record<string, unknown> = {
       id: m.id,
       game: m.game,
@@ -458,6 +460,8 @@ router.get('/matches/:id', async (req: Request, res: Response, next: NextFunctio
       winner: m.winner,
       durationSeconds: m.duration_seconds,
       playedAt: m.played_at,
+      rounds,
+      roundHistory: parseRoundHistory(m.round_history),
       players,
     };
     if (includeRaw) {
@@ -500,7 +504,7 @@ router.get('/players/:id/matches', async (req: Request, res: Response, next: Nex
       res.status(404).json({ error: 'Player not found' });
       return;
     }
-    let base = db('stats as s')
+    let countQ = db('stats as s')
       .innerJoin('matches as m', 'm.id', 's.match_id')
       .where(function () {
         void this.where('s.user_id', id);
@@ -510,50 +514,14 @@ router.get('/players/:id/matches', async (req: Request, res: Response, next: Nex
       })
       .whereNotNull('m.webhook_source');
     if (game) {
-      base = base.andWhere('m.game', game);
+      countQ = countQ.andWhere('m.game', game);
     }
-    const countRow = await base
-      .clone()
-      .clearSelect()
-      .select(db.raw('COUNT(DISTINCT m.id) AS c'))
-      .first();
+    const countRow = await countQ.select(db.raw('COUNT(DISTINCT m.id) AS c')).first();
     const total = Number((countRow as { c?: string | number } | undefined)?.c ?? 0);
-    const rows = await base
-      .clone()
-      .select(
-        'm.id as matchId',
-        'm.game',
-        'm.map',
-        'm.team1_score as team1Score',
-        'm.team2_score as team2Score',
-        'm.winner',
-        'm.played_at as playedAt',
-        's.kills',
-        's.deaths',
-        's.assists',
-        's.team',
-      )
-      .orderBy('m.played_at', 'desc')
-      .orderBy('m.id', 'desc')
-      .offset(offset)
-      .limit(limit);
+    const rows = await loadPlayerMatchRows(db, user, { limit, offset, game });
     const totalPages = Math.max(1, Math.ceil(total / limit));
     res.status(200).json({
-      data: rows.map((r: Record<string, unknown>) => ({
-        matchId: r.matchId,
-        game: r.game,
-        map: r.map,
-        team1Score: r.team1Score,
-        team2Score: r.team2Score,
-        winner: r.winner,
-        playedAt: r.playedAt,
-        yourStats: {
-          team: r.team,
-          kills: Number(r.kills ?? 0),
-          deaths: Number(r.deaths ?? 0),
-          assists: Number(r.assists ?? 0),
-        },
-      })),
+      data: rows.map(matchLine),
       meta: { total, page, limit, totalPages },
     });
   } catch (e) {
@@ -573,50 +541,13 @@ router.get('/players/:id/stats', async (req: Request, res: Response, next: NextF
       res.status(404).json({ error: 'Player not found' });
       return;
     }
-    const rawAgg = await db.raw(
-      `
-      SELECT
-        COUNT(DISTINCT s.match_id) AS matchesPlayed,
-        COUNT(DISTINCT CASE WHEN m.winner = 'draw' THEN s.match_id END) AS draws,
-        COUNT(DISTINCT CASE
-          WHEN (m.winner = 'team1' AND s.team = 'team1') OR (m.winner = 'team2' AND s.team = 'team2')
-          THEN s.match_id END) AS wins,
-        COUNT(DISTINCT CASE
-          WHEN (m.winner = 'team1' AND s.team = 'team2') OR (m.winner = 'team2' AND s.team = 'team1')
-          THEN s.match_id END) AS losses,
-        COALESCE(SUM(s.kills), 0) AS kills,
-        COALESCE(SUM(s.deaths), 0) AS deaths,
-        COALESCE(SUM(s.assists), 0) AS assists,
-        COALESCE(SUM(s.headshots), 0) AS headshots,
-        COALESCE(SUM(s.mvps), 0) AS mvps
-      FROM stats s
-      INNER JOIN matches m ON m.id = s.match_id
-      WHERE m.webhook_source IS NOT NULL
-        AND (s.user_id = ? OR (? IS NOT NULL AND s.steam_id = ?))
-      `,
-      [id, user.steam_id, user.steam_id],
-    );
-    const row = (rawAgg as [rows: Record<string, unknown>[], unknown])[0][0];
-    const kills = Number(row?.kills ?? 0);
-    const deaths = Number(row?.deaths ?? 0);
-    const headshots = Number(row?.headshots ?? 0);
-    const kdr = deaths > 0 ? Math.round((kills / deaths) * 100) / 100 : kills;
-    const hsPercent = kills > 0 ? Math.round((headshots / kills) * 10000) / 100 : 0;
-    const matchesPlayed = Number(row?.matchesPlayed ?? 0);
-    const avgKills = matchesPlayed > 0 ? Math.round((kills / matchesPlayed) * 100) / 100 : 0;
+    const summary = summarize(await loadPlayerMatchRows(db, user));
     res.status(200).json({
-      matchesPlayed,
-      wins: Number(row?.wins ?? 0),
-      losses: Number(row?.losses ?? 0),
-      draws: Number(row?.draws ?? 0),
-      kills,
-      deaths,
-      assists: Number(row?.assists ?? 0),
-      headshots,
-      mvps: Number(row?.mvps ?? 0),
-      kdr,
-      hsPercent,
-      avgKillsPerMatch: avgKills,
+      ...summary,
+      avgKillsPerMatch:
+        summary.matchesPlayed > 0
+          ? Math.round((summary.kills / summary.matchesPlayed) * 100) / 100
+          : 0,
     });
   } catch (e) {
     next(e);

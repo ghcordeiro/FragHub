@@ -42,6 +42,34 @@ describe('parseMatchWebhook', () => {
     expect(n.players).toHaveLength(2);
     expect(n.players[0]?.steamId64).toBe('76561198279375306');
     expect(n.players[0]?.kills).toBe(20);
+    // Campos ausentes ficam null (dado inexistente), não 0.
+    expect(n.players[0]).toMatchObject({ damage: null, kills2k: null, clutch1v1: null });
+  });
+
+  it('lê dano, utilitária, cegos, 2k–5k e clutches 1v1/1v2 com os nomes do MatchZy/Get5', () => {
+    const body = structuredClone(matchZySample);
+    Object.assign(body.team1.players[0].stats, {
+      damage: '1850',
+      utility_damage: 95,
+      enemies_flashed: 4,
+      '2k': 3,
+      '3k': 1,
+      '4k': 0,
+      '5k': 1,
+      '1v1': 2,
+      '1v2': 1,
+    });
+    expect(parseMatchWebhook(body).players[0]).toMatchObject({
+      damage: 1850,
+      utilityDamage: 95,
+      enemiesFlashed: 4,
+      kills2k: 3,
+      kills3k: 1,
+      kills4k: 0,
+      kills5k: 1,
+      clutch1v1: 2,
+      clutch1v2: 1,
+    });
   });
 
   it('parses Get5 series_end with stats.players map', () => {
