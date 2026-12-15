@@ -31,7 +31,34 @@ beforeEach(() => {
     steamId: '76561197960265728',
   })
   svc.getSkinsEn.mockResolvedValue([
-    { weapon_defindex: 7, weapon_name: 'weapon_ak47', paint: 44, image: '', paint_name: 'AK-47 | Case Hardened' },
+    {
+      weapon_defindex: 1,
+      weapon_name: 'weapon_deagle',
+      paint: 0,
+      image: '',
+      paint_name: 'Desert Eagle  | Default',
+    },
+    {
+      weapon_defindex: 1,
+      weapon_name: 'weapon_deagle',
+      paint: 37,
+      image: '',
+      paint_name: 'Desert Eagle | Blaze',
+    },
+    {
+      weapon_defindex: 4,
+      weapon_name: 'weapon_glock',
+      paint: 0,
+      image: '',
+      paint_name: 'Glock-18  | Default',
+    },
+    {
+      weapon_defindex: 61,
+      weapon_name: 'weapon_usp_silencer',
+      paint: 0,
+      image: '',
+      paint_name: 'USP-S  | Default',
+    },
   ])
   svc.getGlovesEn.mockResolvedValue([])
   svc.getAgentsEn.mockResolvedValue([])
@@ -48,30 +75,39 @@ const renderPage = () =>
   )
 
 describe('SkinsPage', () => {
-  it('salva a arma nos dois lados por padrão e pede !wp no jogo', async () => {
+  it('abre o seletor pelo slot da arma e salva no lado atual (CT)', async () => {
     renderPage()
-    expect(await screen.findByText('AK-47 | Case Hardened')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar arma' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Desert Eagle: Padrão/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Blaze/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar no CT' }))
     expect(svc.patchLoadout).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'weapon', team: 'both', index: 7, paint: 44 })
+      expect.objectContaining({ type: 'weapon', team: 3, index: 1, paint: 37 })
     )
-    expect(await screen.findByText(/Arma atualizada.*!wp/)).toBeInTheDocument()
+    expect(await screen.findByRole('status')).toHaveTextContent('digite !wp')
   })
 
-  it('salva só no lado CT quando escolhido', async () => {
+  it('salva nos dois lados quando marcado', async () => {
     renderPage()
-    expect(await screen.findByText('AK-47 | Case Hardened')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'CT' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Salvar arma' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Desert Eagle: Padrão/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Blaze/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Salvar também no lado TR' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar nos dois lados' }))
     expect(svc.patchLoadout).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'weapon', team: 3, index: 7, paint: 44 })
+      expect.objectContaining({ type: 'weapon', team: 'both', index: 1, paint: 37 })
     )
+  })
+
+  it('troca de lado mostra as armas do TR', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('radio', { name: 'TR' }))
+    expect(screen.getByRole('button', { name: /^Glock-18: Padrão/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^USP-S/ })).not.toBeInTheDocument()
   })
 
   it('avisa quando a Steam não está vinculada', async () => {
     svc.getLoadout.mockRejectedValue({ error: 'Steam', statusCode: 428, code: 'STEAM_REQUIRED' })
     renderPage()
-    expect(await screen.findByRole('alert')).toHaveTextContent('vincular a sua conta Steam')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Vincule sua conta Steam')
   })
 
   it('avisa quando as skins estão desligadas no servidor', async () => {

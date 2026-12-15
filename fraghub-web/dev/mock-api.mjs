@@ -1,5 +1,6 @@
 // Mock da fraghub-api para dev e screenshots: serve o dist e responde /api com dados fictícios.
 // Uso: npm run build && node dev/mock-api.mjs dist [porta]. Com MOCK_FAIL=1 toda rota /api responde 500.
+// Com MOCK_SKINS_DIR=<pasta com os *_en.json do WeaponPaints> entra logado e serve /api/skins.
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -57,21 +58,19 @@ const detail = (id) => {
   const m = matches.find((x) => x.id === +id) || matches[0]
   return {
     ...m,
-    players: players
-      .slice(0, 10)
-      .map((p, i) => ({
-        steamId: p.steamId,
-        userId: String(p.id),
-        displayName: p.displayName,
-        team: i < 5 ? 'team1' : 'team2',
-        kills: 24 - i,
-        deaths: 12 + (i % 5),
-        assists: 3 + (i % 4),
-        headshots: 10 - (i % 6),
-        mvps: 4 - (i % 4),
-        score: 60 - i * 3,
-        kdr: +((24 - i) / (12 + (i % 5))).toFixed(2),
-      })),
+    players: players.slice(0, 10).map((p, i) => ({
+      steamId: p.steamId,
+      userId: String(p.id),
+      displayName: p.displayName,
+      team: i < 5 ? 'team1' : 'team2',
+      kills: 24 - i,
+      deaths: 12 + (i % 5),
+      assists: 3 + (i % 4),
+      headshots: 10 - (i % 6),
+      mvps: 4 - (i % 4),
+      score: 60 - i * 3,
+      kdr: +((24 - i) / (12 + (i % 5))).toFixed(2),
+    })),
   }
 }
 const profile = (id) => {
@@ -97,26 +96,73 @@ const elo = Array.from({ length: 20 }, (_, i) => ({
   result: i % 3 ? 'win' : 'loss',
   timestamp: new Date(now - (20 - i) * day).toISOString(),
 }))
-const pm = matches
-  .slice(0, 10)
-  .map((m, i) => ({
-    matchId: m.id,
-    game: 'cs2',
-    map: m.map,
-    team1Score: m.team1Score,
-    team2Score: m.team2Score,
-    winner: m.winner,
-    playedAt: m.playedAt,
-    yourStats: { team: 'team1', kills: 18 + (i % 7), deaths: 12 + (i % 5), assists: 4 },
-  }))
+const pm = matches.slice(0, 10).map((m, i) => ({
+  matchId: m.id,
+  game: 'cs2',
+  map: m.map,
+  team1Score: m.team1Score,
+  team2Score: m.team2Score,
+  winner: m.winner,
+  playedAt: m.playedAt,
+  yourStats: { team: 'team1', kills: 18 + (i % 7), deaths: 12 + (i % 5), assists: 4 },
+}))
 const meta = (total, limit = 20) => ({
   total,
   page: 1,
   limit,
   totalPages: Math.ceil(total / limit),
 })
+const SKINS = process.env.MOCK_SKINS_DIR
+const me = {
+  id: '1',
+  email: 'kraken@x.com',
+  name: 'kRaken',
+  role: 'player',
+  steamId: '76561198000001000',
+}
+const sk = (team, def, paint) => ({
+  steamid: me.steamId,
+  weapon_team: team,
+  weapon_defindex: def,
+  weapon_paint_id: paint,
+  weapon_wear: 0.01,
+  weapon_seed: 0,
+  weapon_nametag: null,
+  weapon_stattrak: 0,
+})
+const loadout = {
+  skins: [
+    sk(3, 61, 653),
+    sk(3, 16, 309),
+    sk(3, 9, 344),
+    sk(3, 507, 568),
+    sk(3, 5032, 10010),
+    sk(2, 7, 180),
+    sk(2, 4, 437),
+  ],
+  knives: [{ steamid: me.steamId, weapon_team: 3, knife: 'weapon_knife_karambit' }],
+  gloves: [{ steamid: me.steamId, weapon_team: 3, weapon_defindex: 5032 }],
+  agents: [
+    {
+      steamid: me.steamId,
+      agent_ct: 'ctm_st6/ctm_st6_variantj',
+      agent_t: 'tm_professional/tm_professional_varf5',
+    },
+  ],
+  music: [{ steamid: me.steamId, weapon_team: 3, music_id: 3 }],
+  pins: [],
+}
+function skinsApi(p) {
+  if (p === '/auth/refresh') return { accessToken: 'mock', user: me }
+  if (p === '/skins/loadout') return loadout
+  const m = p.match(/^\/skins\/catalog\/([\w.-]+\.json)$/)
+  if (m && fs.existsSync(path.join(SKINS, m[1])))
+    return JSON.parse(fs.readFileSync(path.join(SKINS, m[1]), 'utf8'))
+  return null
+}
 function api(u) {
   const p = u.pathname.replace(/^\/api/, '')
+  if (SKINS && (p === '/auth/refresh' || p.startsWith('/skins/'))) return skinsApi(p)
   if (p === '/players') return { data: players, meta: meta(players.length, 25) }
   if (p === '/matches') return { data: matches, meta: meta(matches.length) }
   let m
