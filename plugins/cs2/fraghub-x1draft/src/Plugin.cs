@@ -330,7 +330,7 @@ public class X1DraftPlugin : BasePlugin, IPluginConfig<X1DraftConfig>
         _teamT.Add(_capT);
 
         Server.PrintToChatAll($"[X1Draft] Draft iniciado! Capitães: {_capCT.PlayerName} (CT) vs {_capT.PlayerName} (T).");
-        Server.PrintToChatAll($"[X1Draft] {_specPool.Count} jogadores no pool. X1 começando...");
+        Server.PrintToChatAll($"[X1Draft] {_specPool.Count} {(_specPool.Count == 1 ? "jogador" : "jogadores")} no pool. X1 começando...");
 
         BeginX1Round();
     }

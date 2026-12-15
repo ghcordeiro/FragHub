@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { plural } from '@/components/stats'
 import { adminService } from '@/services/adminService'
 import { AdminHeader } from './AdminHeader'
 import './Admin.css'
@@ -86,7 +87,7 @@ export function AdminPlayers() {
     <div className="admin-page">
       <AdminHeader
         title="Jogadores"
-        subtitle={pagination ? `${pagination.total} cadastrados` : undefined}
+        subtitle={pagination ? plural(pagination.total, 'cadastrado', 'cadastrados') : undefined}
       />
 
       <div className="toolbar">

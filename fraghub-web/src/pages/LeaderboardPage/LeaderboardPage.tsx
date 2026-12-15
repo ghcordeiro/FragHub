@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { RankingTable } from '@/components/RankingTable'
+import { plural } from '@/components/stats'
 import { ErrorAlert, LoadingSpinner } from '@/components/ui'
 import { leaderboardService } from '@/services/leaderboardService'
 import { useSession } from '@/hooks'
@@ -60,7 +61,7 @@ export function LeaderboardPage() {
         <p className={styles.pageTag}>Global</p>
         <h1 className={styles.title}>Ranking</h1>
         {total > 0 && (
-          <p className={styles.meta}>{total.toLocaleString('pt-BR')} jogadores com partida</p>
+          <p className={styles.meta}>{plural(total, 'jogador', 'jogadores')} com partida</p>
         )}
       </div>
 

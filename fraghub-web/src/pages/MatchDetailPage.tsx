@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
-import { fmt, mapName, signed } from '@/components/stats'
+import { fmt, mapName, plural, signed } from '@/components/stats'
 import { LoadingSpinner } from '@/components/ui'
 import { useFetch } from '@/hooks/useFetch'
 import { matchService } from '@/services/matchService'
@@ -152,7 +152,7 @@ export function MatchDetailPage() {
 
   const by = (t: Team) => match.players.filter((p) => p.team === t)
   const when = new Date(match.playedAt).toLocaleString('pt-BR', { dateStyle: 'medium', timeStyle: 'short' })
-  const meta = [when, duration(match.durationSeconds), `${match.rounds} rodadas`, match.game.toUpperCase()].filter(Boolean)
+  const meta = [when, duration(match.durationSeconds), plural(match.rounds, 'rodada', 'rodadas'), match.game.toUpperCase()].filter(Boolean)
 
   return (
     <div className={styles.page}>
