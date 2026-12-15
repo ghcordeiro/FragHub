@@ -7,12 +7,13 @@ import { matchesWebhookLimiter } from '../middleware/rateLimits';
 import { db } from '../db';
 import { notifyMatchComplete } from '../services/discordNotifyService';
 import { updateElo } from '../services/eloUpdateStub';
-import { parseMatchWebhook } from '../services/matchWebhookPayloads';
+import { parseMatchWebhook, withLiveStats } from '../services/matchWebhookPayloads';
 import { persistWebhookMatch } from '../services/matchWebhookService';
 import { verifyAccessToken } from '../services/tokenService';
 import { isDuplicateKeyError } from '../utils/dbErrors';
 import * as eloService from '../services/eloService';
-import { setLiveState, clearLiveState } from '../services/liveStateService';
+import { setLiveState, clearLiveState, getLiveState } from '../services/liveStateService';
+import { power, powerEnabled } from '../services/gamePower';
 import { moverParaTimes, voltarAoLobby } from '../services/voiceService';
 import logger from '../logger';
 
@@ -38,6 +39,19 @@ function isMatchFinished(matchId: number): boolean {
   }
   return true;
 }
+
+// MatchZy não manda o nome do mapa nos eventos de partida: vem do estado da VM (A2S, pelo fraghub-power).
+async function mapaAtual(): Promise<string | undefined> {
+  if (!powerEnabled()) return undefined;
+  try {
+    return (await power('/status')).mapa ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// Eventos que a API usa; o resto do remote log do MatchZy (player_death, bomb_*, going_live...) é aceito e ignorado.
+const HANDLED_EVENTS = new Set(['knife_start', 'round_end', 'map_result', 'series_end']);
 
 function timingSafeStringEqual(a: string, b: string): boolean {
   if (a.length !== b.length) {
@@ -130,6 +144,10 @@ router.post(
   matchesWebhookLimiter,
   webhookSecretMiddleware,
   async (req: Request, res: Response, next: NextFunction) => {
+    if (!HANDLED_EVENTS.has(req.body?.event)) {
+      res.status(200).json({ ok: true, ignored: true });
+      return;
+    }
     logger.info('[WEBHOOK] Received CS2 match event', {
       event: req.body?.event,
       matchid: req.body?.matchid,
@@ -177,15 +195,23 @@ router.post(
             };
           }),
         });
-        const winnerSide = String(b.winner_team ?? '');
-        const team1Side = String((b.team1 as Record<string, unknown>).side ?? '');
+        // MatchZy: winner = { side: "2"|"3", team: "team1"|"team2"|"none" }.
+        const winnerTeam = (b.winner as Record<string, unknown> | undefined)?.team;
         const roundWinner: 'team1' | 'team2' | null =
-          winnerSide && team1Side ? (winnerSide === team1Side ? 'team1' : 'team2') : null;
+          winnerTeam === 'team1' || winnerTeam === 'team2' ? winnerTeam : null;
+        const mapNumber = Number(b.map_number ?? 0);
+        const prev = getLiveState();
+        const mapName =
+          typeof b.map_name === 'string'
+            ? b.map_name
+            : prev?.matchId === roundMatchId && prev.mapNumber === mapNumber && prev.mapName
+              ? prev.mapName
+              : await mapaAtual();
         setLiveState(
           {
-            matchId: Number(b.matchid),
-            mapNumber: Number(b.map_number ?? 0),
-            mapName: typeof b.map_name === 'string' ? b.map_name : undefined,
+            matchId: roundMatchId,
+            mapNumber,
+            mapName,
             round: Number(b.round_number ?? 0),
             team1: parseTeam(b.team1 as Record<string, unknown>),
             team2: parseTeam(b.team2 as Record<string, unknown>),
@@ -200,9 +226,32 @@ router.post(
       return;
     }
 
+    // series_end do MatchZy só traz o placar da série (as partidas já foram gravadas no map_result de cada mapa).
+    if (req.body?.event === 'series_end' && !req.body.team1 && !req.body.team2) {
+      clearLiveState();
+      markMatchFinished(Number(req.body.matchid));
+      void voltarAoLobby();
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    let body = req.body as Record<string, unknown>;
+    // MatchZy manda map_result com players vazio: as estatísticas do mapa vêm no último round_end (estado ao vivo).
+    if (body.event === 'map_result') {
+      body = withLiveStats(body, getLiveState());
+      if (!body.map_name) {
+        const live = getLiveState();
+        const mapName =
+          live?.matchId === Number(body.matchid) && live.mapNumber === Number(body.map_number)
+            ? live.mapName
+            : await mapaAtual();
+        if (mapName) body = { ...body, map_name: mapName };
+      }
+    }
+
     let normalized;
     try {
-      normalized = parseMatchWebhook(req.body);
+      normalized = parseMatchWebhook(body);
       logger.info('[WEBHOOK] Parsed match payload', {
         game: normalized.game,
         source: normalized.source,
@@ -229,7 +278,7 @@ router.post(
     if (req.body?.event === 'series_end') void voltarAoLobby();
     try {
       const matchId = await db.transaction(async (trx) =>
-        persistWebhookMatch(trx, req.body, normalized),
+        persistWebhookMatch(trx, body, normalized),
       );
       logger.info('[WEBHOOK] Match persisted to DB', {
         matchId,
@@ -245,7 +294,7 @@ router.post(
       // Phase 5: Update ELO ratings from eloService
       let eloChanges: Awaited<ReturnType<typeof eloService.updatePlayerEloOnMatch>> = [];
       try {
-        eloChanges = await eloService.updatePlayerEloOnMatch(String(matchId), req.body, db);
+        eloChanges = await eloService.updatePlayerEloOnMatch(String(matchId), body, db);
       } catch (e) {
         logger.warn('[matches] ELO update failed (non-blocking):', e);
       }

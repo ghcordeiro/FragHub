@@ -77,6 +77,32 @@ fraghub_pre() (
   else
     install -D -m 644 "${cfg_src}/MatchZy/config_override.cfg" "${mz_cfg}"
   fi
+  # Webhook do portal: as cvars de remote log ficam em fraghub_webhook.cfg (0600, fora do Git e do Plugin Config),
+  # e o pre.sh garante o "exec" dele no fim do config_override.cfg a cada boot, mesmo na versão editada pelo portal.
+  # Sem FRAGHUB_WEBHOOK_URL/SECRET, o arquivo zera a URL (MatchZy não manda nada).
+  local wh_cfg="${csgo}/cfg/MatchZy/fraghub_webhook.cfg" wh_exec="exec MatchZy/fraghub_webhook.cfg"
+  local wh_url="${FRAGHUB_WEBHOOK_URL:-}" wh_secret="${FRAGHUB_WEBHOOK_SECRET:-}"
+  if [[ -n "${wh_url}" && -n "${wh_secret}" ]]; then
+    # Valores entram entre aspas num .cfg: nada de aspas, espaço ou ";" (o segredo é hex/base64url).
+    [[ "${wh_url}" =~ ^https?://[^\"[:space:]\;]+$ ]] || { log "FRAGHUB_WEBHOOK_URL inválida"; exit 1; }
+    [[ "${wh_secret}" =~ ^[A-Za-z0-9._~+=-]+$ ]] || { log "FRAGHUB_WEBHOOK_SECRET com caractere inválido"; exit 1; }
+  fi
+  (
+    umask 077
+    if [[ -n "${wh_url}" && -n "${wh_secret}" ]]; then
+      printf '%s\n' "// Gerado pelo pre.sh a cada boot (segredo do .env). Não edite." \
+        "matchzy_remote_log_url \"${wh_url}\"" \
+        "matchzy_remote_log_header_key \"x-fraghub-secret\"" \
+        "matchzy_remote_log_header_value \"${wh_secret}\"" >"${wh_cfg}"
+      log "webhook do MatchZy ligado"
+    else
+      printf '%s\n' "// Gerado pelo pre.sh: webhook desligado (FRAGHUB_WEBHOOK_URL/SECRET vazios no .env)." \
+        'matchzy_remote_log_url ""' >"${wh_cfg}"
+      log "webhook do MatchZy desligado (FRAGHUB_WEBHOOK_URL/SECRET vazios)"
+    fi
+  ) || exit 1
+  chmod 600 "${wh_cfg}"
+  grep -qxF "${wh_exec}" "${mz_cfg}" || printf '\n// Webhook do portal (o pre.sh recoloca esta linha a cada boot).\n%s\n' "${wh_exec}" >>"${mz_cfg}"
   mkdir -p "${csgo}/demos"
   if [[ -n "${FRAGHUB_ADMINS:-}" ]]; then
     jq -n --arg ids "${FRAGHUB_ADMINS}" \

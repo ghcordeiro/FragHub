@@ -25,10 +25,11 @@ export const refreshLimiter = rateLimit({
 });
 
 /** STEAMINT-REQ-008 — endpoint público por Steam ID */
-/** MATCHAPI-NFR-004 — webhook de partidas */
+/** MATCHAPI-NFR-004 — webhook de partidas. O remote log do MatchZy manda todo evento (player_death, bomb_*,
+ * round_end...): dezenas por minuto numa rodada movimentada. 10/min barrava a partida; o segredo é que protege. */
 export const matchesWebhookLimiter = rateLimit({
   windowMs: 60_000,
-  limit: 10,
+  limit: 600,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req, res, _next, optionsUsed) => {

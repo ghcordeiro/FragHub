@@ -75,11 +75,28 @@ WeaponPaints da VM ──(TCP 3306, rede privada)──> fraghub-mariadb do lab 
 - **Marcar organizador no TeamSpeak:** dar o grupo de servidor **Organizador** à pessoa (clique direito → Grupos de
   servidor, ou WebQuery `servergroupaddclient?sgid=<id do Organizador>&cldbid=<id>`). Admin já entra por padrão.
 
+## Partidas e ao vivo (webhook do MatchZy)
+
+O MatchZy da VM manda os eventos da partida para `POST /api/matches/webhook` da API pela URL pública do portal
+(Cloudflare Tunnel; o host tem Access em bypass, quem protege é o header `x-fraghub-secret` = `WEBHOOK_SECRET`).
+Não usa o LPG: a API não fica exposta no IP do nó e a VM só precisa de HTTPS de saída. Detalhes de configuração na
+seção "Webhook do portal" do [README do game-night](../deploy/game-night/README.md).
+
+- `round_end` alimenta `GET /api/live` (placar, rodada, histórico de rodadas, jogadores com K/D/A/HS). O MatchZy não
+  manda o nome do mapa: a API pega do estado da VM (A2S, pelo fraghub-power) uma vez por mapa.
+- `map_result` grava a partida (`matches` + `stats`) e roda o ELO. O MatchZy 0.9.x manda esse evento sem jogadores;
+  as estatísticas vêm do último `round_end` do mesmo mapa (se a API reiniciar no meio do mapa, a partida é gravada
+  sem jogadores e sem ELO). Jogador é casado com usuário do portal pelo SteamID64 (`users.steam_id`, conta Steam
+  vinculada); quem não tem conta entra nas estatísticas sem `user_id` e fica fora do ELO.
+- `series_end` limpa o ao vivo e devolve o time ao canal do lobby no TeamSpeak.
+- O resto (`player_death`, `bomb_*`, `going_live`...) é aceito e ignorado. O rate limit do webhook é 600/min.
+- Só há eventos com partida rodando: depois de todos darem `.ready` (ou admin `.start`/`matchzy_loadmatch`). No
+  aquecimento o portal não mostra nada ao vivo.
+
 ## Pendências
 
 - **API do FragHub em produção:** hoje ela não roda em lugar nenhum. Quando rodar no lab, `GAME_NIGHT_POWER_URL` é
   `http://fraghub-power.fraghub.svc` e o token vem do mesmo segredo do serviço. Fora do cluster, precisa de rota
   protegida (Cloudflare Access) antes.
-- **Webhook do MatchZy e voz por time:** dependem da API rodando. O MatchZy da VM precisa de
-  `matchzy_remote_log_url "<API>/api/matches/webhook"`, `matchzy_remote_log_header_key "x-fraghub-secret"` e `matchzy_remote_log_header_value` com o `WEBHOOK_SECRET` (no `config_override.cfg`, gerado pelo `pre.sh` para não ir segredo ao Git), e a API precisa de
-  `TS_WEBQUERY_URL`/`TS_WEBQUERY_API_KEY` para mover os times no TeamSpeak.
+- **Voz por time:** a API precisa de `TS_WEBQUERY_URL`/`TS_WEBQUERY_API_KEY` para mover os times no TeamSpeak
+  (o `knife_start` vem do plugin fraghub-voice; o fim da série vem do webhook do MatchZy).
