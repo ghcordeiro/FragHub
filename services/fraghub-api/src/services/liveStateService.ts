@@ -7,7 +7,23 @@ export interface LivePlayerState {
   headshots: number;
   score: number;
   mvp: number;
+  /** Campos extras do round_end (MatchZy 0.9.3); null quando a fonte não manda. */
+  extra: LivePlayerExtra;
 }
+
+/** Chaves como o MatchZy manda em `stats` (MatchData.cs). */
+export const LIVE_EXTRA_KEYS = [
+  'damage',
+  'utility_damage',
+  'enemies_flashed',
+  '2k',
+  '3k',
+  '4k',
+  '5k',
+  '1v1',
+  '1v2',
+] as const;
+export type LivePlayerExtra = Partial<Record<(typeof LIVE_EXTRA_KEYS)[number], number>>;
 
 export interface LiveTeamState {
   name: string;

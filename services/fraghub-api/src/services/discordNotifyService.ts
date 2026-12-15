@@ -1,3 +1,4 @@
+import { levelFromEloRating } from '../utils/elo';
 import logger from '../logger';
 import { loadEnv } from '../config/env';
 
@@ -29,13 +30,8 @@ interface MatchCompleteResult {
   eloChanges: Array<{ user: User; change: number }>;
 }
 
-/**
- * Get level from ELO rating (inline copy to avoid circular dependency)
- */
 function getLevelFromElo(elo: number | undefined): number {
-  if (!elo) return 1;
-  const level = Math.min(10, Math.max(1, Math.floor((elo - 600) / 80) + 1));
-  return level;
+  return levelFromEloRating(elo) ?? 1;
 }
 
 /**

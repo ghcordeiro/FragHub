@@ -49,6 +49,8 @@ const envSchema = z
         v === undefined || v === null || String(v).trim() === '' ? undefined : String(v).trim(),
       z.string().optional(),
     ),
+    // K do Elo de time (eloService.computeMatchElo): times iguais = ±K/2 de base, antes do desempenho.
+    ELO_K: z.coerce.number().int().min(1).max(100).default(30),
     // Phase 5: Matchmaking Queue Configuration
     MAX_ELO_DIFF: z.coerce
       .number()

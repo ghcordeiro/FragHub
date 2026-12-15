@@ -37,7 +37,24 @@ const post = (body: object) =>
 const player = (steamid: string, name: string, kills: number) => ({
   steamid,
   name,
-  stats: { kills, deaths: 3, assists: 1, headshot_kills: 2, score: 20, mvp: 1, damage: 500 },
+  stats: {
+    kills,
+    deaths: 3,
+    assists: 1,
+    headshot_kills: 2,
+    score: 20,
+    mvp: 1,
+    damage: 500,
+    utility_damage: 40,
+    enemies_flashed: 2,
+    '2k': 1,
+    '3k': 0,
+    '4k': 0,
+    '5k': 0,
+    '1v1': 1,
+    '1v2': 0,
+    kast: 0, // MatchZy 0.9.3 manda 0 fixo: não é gravado
+  },
 });
 const team = (id: string, score: number, players: unknown[]) => ({
   id,
@@ -122,6 +139,48 @@ describe('webhook com payloads do MatchZy', () => {
     // round_end atrasado da partida encerrada não religa o ao vivo.
     await post(roundEnd(8, 20, 'team1', 13, 8));
     expect((await request(app).get('/api/live')).body).toEqual({ isLive: false });
+  });
+
+  it('map_result grava dano, multi-kills, clutches e a sequência de rodadas quando ela bate com o placar', async () => {
+    await post(roundEnd(11, 0, 'team1', 1, 0));
+    await post(roundEnd(11, 1, 'team2', 1, 1));
+    await post(roundEnd(11, 2, 'team1', 2, 1));
+    await post({
+      event: 'map_result',
+      matchid: 11,
+      map_number: 0,
+      winner: { side: '3', team: 'team1' },
+      team1: team('1', 2, []),
+      team2: team('2', 1, []),
+    });
+    const n = (m.persist.mock.calls[0] as unknown[])[2] as {
+      roundHistory: string[] | null;
+      players: Array<Record<string, unknown>>;
+    };
+    expect(n.roundHistory).toEqual(['team1', 'team2', 'team1']);
+    expect(n.players[0]).toMatchObject({
+      damage: 500,
+      utilityDamage: 40,
+      enemiesFlashed: 2,
+      kills2k: 1,
+      kills3k: 0,
+      clutch1v1: 1,
+      clutch1v2: 0,
+    });
+    expect(n.players[0]).not.toHaveProperty('kast');
+  });
+
+  it('sequência de rodadas furada (API reiniciou no meio do mapa) não é gravada', async () => {
+    await post(roundEnd(12, 5, 'team1', 6, 0));
+    await post({
+      event: 'map_result',
+      matchid: 12,
+      map_number: 0,
+      winner: { side: '3', team: 'team1' },
+      team1: team('1', 13, []),
+      team2: team('2', 0, []),
+    });
+    expect((m.persist.mock.calls[0] as unknown[])[2]).toMatchObject({ roundHistory: null });
   });
 
   it('map_result empatado (team "none") vira draw pelo placar', async () => {

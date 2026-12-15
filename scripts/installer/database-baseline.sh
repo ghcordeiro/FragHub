@@ -202,6 +202,7 @@ apply_migrations() {
 013|users_teamspeak_uids|${FRAGHUB_DB_MIGRATIONS_DIR}/013_users_teamspeak_uids.sql
 014|users_avatar_url|${FRAGHUB_DB_MIGRATIONS_DIR}/014_users_avatar_url.sql
 015|users_shadow|${FRAGHUB_DB_MIGRATIONS_DIR}/015_users_shadow.sql
+016|estatisticas_e_elo|${FRAGHUB_DB_MIGRATIONS_DIR}/016_estatisticas_e_elo.sql
 EOF
 }
 

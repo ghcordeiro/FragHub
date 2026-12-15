@@ -18,7 +18,7 @@ import {
   teamspeakUids,
   updateUserProfile,
 } from '../services/userService';
-import { levelFromEloRating } from '../utils/elo';
+import { levelFromEloRating, levelProgress } from '../utils/elo';
 
 const router = Router();
 
@@ -109,8 +109,9 @@ router.get('/players', async (req: Request, res: Response, next: NextFunction) =
         eloRating: r.elo_rating,
         steamId: r.steam_id,
         stats: {
-          wins: 0,
-          losses: 0,
+          wins: Number(r.wins),
+          losses: Number(r.losses),
+          matchesPlayed: Number(r.matches_played),
           kdr: kdrOf(Number(r.kills), Number(r.deaths)),
         },
       })),
@@ -140,6 +141,7 @@ router.get(
         displayName: user.display_name,
         avatarUrl: user.avatar_url ?? null,
         level: levelFromEloRating(user.elo_rating),
+        levelInfo: levelProgress(user.elo_rating),
         eloRating: user.elo_rating,
         steamId: user.steam_id,
         teamspeakUids: teamspeakUids(user.teamspeak_uid),
@@ -250,6 +252,7 @@ router.get('/players/:id', async (req: Request, res: Response, next: NextFunctio
       displayName: user.display_name,
       avatarUrl: user.avatar_url ?? null,
       level: levelFromEloRating(user.elo_rating),
+      levelInfo: levelProgress(user.elo_rating),
       eloRating: user.elo_rating,
       steamId: user.steam_id,
       role: user.role,
@@ -324,12 +327,24 @@ router.get('/players/:id/elo-history', async (req: Request, res: Response, next:
       res.status(404).json({ error: 'Player not found' });
       return;
     }
-    const rows = await db('elo_history')
-      .where({ user_id: id })
-      .select('match_id as matchId', 'elo_after as eloAfter', 'change', 'result', 'timestamp')
-      .orderBy('timestamp', 'asc')
+    // As 50 mais recentes, devolvidas da mais antiga para a mais nova (ordem do gráfico).
+    const rows = await db('elo_history as eh')
+      .leftJoin('matches as m', 'm.id', 'eh.match_id')
+      .where('eh.user_id', id)
+      .select(
+        'eh.match_id as matchId',
+        'eh.elo_after as eloAfter',
+        'eh.change',
+        'eh.result',
+        'eh.timestamp',
+        'eh.base_change as base',
+        'eh.performance_change as performance',
+        'm.map',
+      )
+      .orderBy('eh.timestamp', 'desc')
+      .orderBy('eh.id', 'desc')
       .limit(50);
-    res.status(200).json({ history: rows });
+    res.status(200).json({ history: rows.reverse() });
   } catch (e) {
     next(e);
   }

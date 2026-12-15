@@ -21,6 +21,7 @@ export async function persistWebhookMatch(
     webhook_source: n.source,
     raw_payload: payloadJson,
     played_at: n.playedAt,
+    round_history: n.roundHistory ? JSON.stringify(n.roundHistory) : null,
   });
   const matchId = Number(Array.isArray(insertResult) ? insertResult[0] : insertResult);
   for (const p of n.players) {
@@ -37,6 +38,15 @@ export async function persistWebhookMatch(
       mvps: p.mvps,
       score: p.score,
       ping_avg: p.pingAvg,
+      damage: p.damage,
+      utility_damage: p.utilityDamage,
+      enemies_flashed: p.enemiesFlashed,
+      kills_2k: p.kills2k,
+      kills_3k: p.kills3k,
+      kills_4k: p.kills4k,
+      kills_5k: p.kills5k,
+      clutch_1v1: p.clutch1v1,
+      clutch_1v2: p.clutch1v2,
     });
   }
   return matchId;

@@ -15,6 +15,16 @@ export type NormalizedMatchPlayer = {
   adr: number | null;
   pingAvg: number | null;
   displayName: string | null;
+  /** null = a fonte não mandou (partida antiga, Get5 sem o campo). */
+  damage: number | null;
+  utilityDamage: number | null;
+  enemiesFlashed: number | null;
+  kills2k: number | null;
+  kills3k: number | null;
+  kills4k: number | null;
+  kills5k: number | null;
+  clutch1v1: number | null;
+  clutch1v2: number | null;
 };
 
 export type NormalizedMatch = {
@@ -29,6 +39,8 @@ export type NormalizedMatch = {
   serverIp: string | null;
   playedAt: Date;
   players: NormalizedMatchPlayer[];
+  /** Vencedor de cada rodada, só quando bate com o placar (ver roundHistoryFor). */
+  roundHistory?: Array<'team1' | 'team2'> | null;
 };
 
 const steam64 = z.string().regex(/^\d{17}$/);
@@ -45,6 +57,15 @@ const playerStats = z
     score: z.coerce.number().default(0),
     ping: z.coerce.number().optional(),
     ping_avg: z.coerce.number().optional(),
+    damage: z.coerce.number().optional(),
+    utility_damage: z.coerce.number().optional(),
+    enemies_flashed: z.coerce.number().optional(),
+    '2k': z.coerce.number().optional(),
+    '3k': z.coerce.number().optional(),
+    '4k': z.coerce.number().optional(),
+    '5k': z.coerce.number().optional(),
+    '1v1': z.coerce.number().optional(),
+    '1v2': z.coerce.number().optional(),
   })
   .passthrough();
 
@@ -199,6 +220,8 @@ function normalizePlayer(
   const headshots = Math.trunc(st.headshots ?? st.headshot_kills ?? 0);
   const mvps = Math.trunc(st.mvps ?? st.mvp ?? 0);
   const ping = st.ping_avg ?? st.ping;
+  const opt = (v: number | undefined) =>
+    v === undefined || Number.isNaN(v) ? null : Math.trunc(v);
   return {
     steamId64: row.steamid,
     team,
@@ -211,6 +234,15 @@ function normalizePlayer(
     pingAvg: ping !== undefined ? Math.trunc(ping) : null,
     displayName: row.name ?? null,
     adr: null,
+    damage: opt(st.damage),
+    utilityDamage: opt(st.utility_damage),
+    enemiesFlashed: opt(st.enemies_flashed),
+    kills2k: opt(st['2k']),
+    kills3k: opt(st['3k']),
+    kills4k: opt(st['4k']),
+    kills5k: opt(st['5k']),
+    clutch1v1: opt(st['1v1']),
+    clutch1v2: opt(st['1v2']),
   };
 }
 
@@ -282,6 +314,7 @@ export function withLiveStats(
           headshot_kills: p.headshots,
           mvp: p.mvp,
           score: p.score,
+          ...p.extra,
         },
       }));
   return {
@@ -289,4 +322,20 @@ export function withLiveStats(
     team1: { ...t1, players: rows(live.team1) },
     team2: { ...t2, players: rows(live.team2) },
   };
+}
+
+/**
+ * Sequência de vencedores das rodadas do mapa, tirada do estado ao vivo (um item por round_end).
+ * Só vale se for a mesma partida/mapa e tiver exatamente team1Score + team2Score rodadas: API reiniciada no meio do
+ * mapa deixa a sequência furada, e aí é melhor não mostrar nada do que mostrar errado.
+ */
+export function roundHistoryFor(
+  live: LiveState | null,
+  matchId: number,
+  mapNumber: number,
+  team1Score: number,
+  team2Score: number,
+): Array<'team1' | 'team2'> | null {
+  if (!live || live.matchId !== matchId || live.mapNumber !== mapNumber) return null;
+  return live.roundHistory.length === team1Score + team2Score ? [...live.roundHistory] : null;
 }

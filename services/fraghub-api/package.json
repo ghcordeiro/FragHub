@@ -10,7 +10,8 @@
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "elo:recalcular": "node dist/scripts/recalcularElo.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
