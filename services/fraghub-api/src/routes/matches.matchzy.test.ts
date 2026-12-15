@@ -18,6 +18,9 @@ vi.mock('../services/voiceService', () => ({
   voltarAoLobby: m.voltarAoLobby,
 }));
 vi.mock('../services/matchWebhookService', () => ({ persistWebhookMatch: m.persist }));
+vi.mock('../services/shadowUserService', () => ({
+  refreshShadowProfiles: vi.fn(async () => undefined),
+}));
 vi.mock('../services/eloService', () => ({ updatePlayerEloOnMatch: vi.fn(async () => []) }));
 vi.mock('../services/discordNotifyService', () => ({ notifyMatchComplete: vi.fn() }));
 vi.mock('../services/gamePower', () => ({ powerEnabled: () => true, power: m.power }));

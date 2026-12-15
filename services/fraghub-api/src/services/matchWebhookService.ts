@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import type { NormalizedMatch } from './matchWebhookPayloads';
+import { playerUserId } from './shadowUserService';
 
 export async function persistWebhookMatch(
   trx: Knex,
@@ -23,14 +24,10 @@ export async function persistWebhookMatch(
   });
   const matchId = Number(Array.isArray(insertResult) ? insertResult[0] : insertResult);
   for (const p of n.players) {
-    const u = await trx('users')
-      .select('id')
-      .where({ steam_id: p.steamId64 })
-      .whereNull('banned_at')
-      .first();
     await trx('stats').insert({
       match_id: matchId,
-      user_id: u?.id ?? null,
+      // Quem não tem conta vira jogador sombra: entra no ELO e no ranking.
+      user_id: await playerUserId(trx, p.steamId64, p.displayName),
       steam_id: p.steamId64,
       team: p.team,
       kills: p.kills,

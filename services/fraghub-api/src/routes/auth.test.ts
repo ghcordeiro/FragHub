@@ -66,7 +66,14 @@ vi.mock('../db', () => {
               Object.entries(criteria).every(([k, v]) => (u as Record<string, unknown>)[k] === v),
             ),
           ),
-          update: vi.fn(async () => 1),
+          update: vi.fn(async (patch: Record<string, unknown>) => {
+            ctx.users
+              .filter((u) =>
+                Object.entries(criteria).every(([k, v]) => (u as Record<string, unknown>)[k] === v),
+              )
+              .forEach((u) => Object.assign(u, patch));
+            return 1;
+          }),
         }),
         insert: vi.fn(async (row: Record<string, unknown>) => {
           const newUser = { ...row, id: ctx.nextId++ };
@@ -383,6 +390,25 @@ describe('Steam login (OpenID 2.0)', () => {
     expect(res.headers.location).toMatch(/^http:\/\/127\.0\.0\.1:5173\/auth\/callback\?token=/);
     expect(vi.mocked(verifySteamOpenIdAssertion).mock.calls[0]![1]).toBe(LOGIN_CALLBACK);
     expect(ctx.users.find((u) => u.steam_id === STEAM_ID)).toBeDefined();
+  });
+
+  it('callback de quem jogou sem conta (sombra) entra na mesma conta e ela deixa de ser sombra', async () => {
+    steamVerify.result = { ok: true };
+    ctx.users.push({
+      id: 77,
+      email: `steam_${STEAM_ID}@steam.local`,
+      display_name: 'Fulano',
+      role: 'player',
+      steam_id: STEAM_ID,
+      shadow: 1,
+    } as unknown as (typeof ctx.users)[0]);
+    const res = await request(app)
+      .get('/auth/steam/login/callback')
+      .query(callbackQuery('s9'))
+      .set('Cookie', 'steam_oauth_state=s9');
+    expect(res.headers.location).toMatch(/\/auth\/callback\?token=/);
+    expect(ctx.users).toHaveLength(1);
+    expect((ctx.users[0] as unknown as { shadow: number }).shadow).toBe(0);
   });
 
   it('callback with an assertion Steam rejects creates nothing', async () => {

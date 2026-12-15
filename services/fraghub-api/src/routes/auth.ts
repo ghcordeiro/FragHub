@@ -411,6 +411,8 @@ router.get('/steam/login/callback', async (req: Request, res: Response) => {
         if (!user) {
           return { kind: 'redirect', query: 'error=steam_oauth_failed' };
         }
+        // Jogador sombra (criado pelo webhook) entrando pela primeira vez: a conta passa a ser dele.
+        if (user.shadow) await trx('users').where({ id: user.id }).update({ shadow: 0 });
         await applySteamProfile(trx, user.id, steamProfile);
         user = (await findUserById(trx, user.id)) ?? user;
         const rawRefresh = signRefreshToken(user.id, env.JWT_REFRESH_SECRET, REFRESH_EXPIRES_SEC);
