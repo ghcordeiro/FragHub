@@ -212,6 +212,8 @@ const sk = (team, def, paint) => ({
   weapon_seed: 0,
   weapon_nametag: null,
   weapon_stattrak: 0,
+  stickers: [],
+  keychain: null,
 })
 const loadout = {
   skins: [
@@ -220,7 +222,7 @@ const loadout = {
     sk(3, 9, 344),
     sk(3, 507, 568),
     sk(3, 5032, 10010),
-    sk(2, 7, 180),
+    { ...sk(2, 7, 180), stickers: [{ slot: 0, id: 1, wear: 0 }], keychain: { id: 1 } },
     sk(2, 4, 437),
   ],
   knives: [{ steamid: me.steamId, weapon_team: 3, knife: 'weapon_knife_karambit' }],

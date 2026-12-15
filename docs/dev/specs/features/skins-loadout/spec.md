@@ -3,7 +3,7 @@
 ## Summary
 A página `/skins` do portal (só no build com `VITE_ENABLE_SKINS=1`) mostra o loadout do jogador
 por lado, TR ou CT, em vez de abas com selects. Um seletor lateral troca a skin de cada slot. Grava
-pela API que já existe (`PATCH /api/skins/loadout`): nenhum campo novo e nenhuma migração.
+pela API que já existe (`PATCH /api/skins/loadout`), sem migração.
 
 ## Requisitos
 
@@ -34,7 +34,26 @@ Carregando: esqueleto da grade. Erro: skins desligadas, Steam não vinculada (co
 perfil) ou falha genérica. Catálogo vazio: aviso para o admin conferir o WeaponPaints. Depois de
 salvar, uma mensagem (`role="status"`) lembra de digitar `!wp` no chat do jogo.
 
+### LOADOUT-REQ-006 - Stickers e chaveiro
+Só armas (faca e luvas não têm; a API responde 400 `stickers_only_on_weapons`). No seletor da arma,
+a seção "Stickers e chaveiro" tem 5 slots de sticker e 1 de chaveiro. Cada slot abre uma busca no
+catálogo (`stickers_en.json`, `keychains_en.json`, com imagem). O sticker tem desgaste (0 = novo) e
+botão de remover. A posição é a padrão do slot no jogo (sem editor de x/y). O card da arma mostra
+miniaturas dos stickers e do chaveiro aplicados.
+
+API: `stickers: [{ slot: 0-4, id, wear? }]` (até 5, slot sem repetir) e `keychain: { id } | null`.
+O id precisa existir no catálogo (400 `unknown_sticker`/`unknown_keychain`). Campo ausente mantém o
+que está gravado; `[]` e `null` tiram. Vale com `team: 'both'`. O `GET /loadout` devolve cada linha
+de `wp_player_skins` com `stickers` e `keychain` já lidos.
+
+Formato gravado, o que o WeaponPaints build-484 lê em `WeaponSynchronization.cs`:
+- `weapon_sticker_N`: `id;schema;x;y;wear;scale;rotation`. Gravamos `id;0;0;0;wear;0;0`; slot vazio é
+  `0;0;0;0;0;0;0`. Com x=y=0 o plugin não mexe no schema e o jogo usa a posição padrão do slot.
+  O plugin numera o slot pela posição entre as colunas que conseguiu ler, então as 5 colunas são
+  sempre gravadas válidas.
+- `weapon_keychain`: `id;x;y;z;seed`. Gravamos `id;0;0;0;0`; vazio é `0;0;0;0;0`.
+
 ## Fora do escopo
 - Remover uma skin (voltar ao padrão é escolher a opção "Padrão"). A API não apaga a linha da faca.
-- Stickers, chaveiros e pins.
+- Posição livre (x/y), escala e rotação de sticker; seed e offset do chaveiro; pins.
 - Copiar o loadout inteiro de um lado para o outro.

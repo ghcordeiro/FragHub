@@ -3,10 +3,14 @@ import type { WeaponPaintsLoadout, WpPlayerSkinRow } from '@/types/skins'
 import {
   agentFor,
   buildPatch,
+  DEFAULT_FINISH,
+  finishFromRow,
   gloveSlot,
   knifeModels,
   knifeSlot,
   musicName,
+  putSticker,
+  searchAddons,
   WEAPON_GROUPS,
   weaponSlot,
   type Catalog,
@@ -60,6 +64,8 @@ const row = (team: number, def: number, paint: number): WpPlayerSkinRow => ({
   weapon_sticker_3: '',
   weapon_sticker_4: '',
   weapon_keychain: '',
+  stickers: [],
+  keychain: null,
 })
 
 const empty: WeaponPaintsLoadout = {
@@ -131,9 +137,17 @@ describe('loadout por slot', () => {
 })
 
 describe('buildPatch', () => {
-  const finish = { wear: 0.15, seed: 42, nametag: '  ', stattrak: true }
+  const finish = {
+    ...DEFAULT_FINISH,
+    wear: 0.15,
+    seed: 42,
+    nametag: '  ',
+    stattrak: true,
+    stickers: [{ slot: 2, id: 9, wear: 0.5 }],
+    keychain: 12,
+  }
 
-  it('arma nos dois lados manda team both', () => {
+  it('arma nos dois lados manda team both, stickers e chaveiro', () => {
     expect(buildPatch('weapon', 'both', 3, { def: 7, paint: 180 }, finish)).toEqual({
       type: 'weapon',
       team: 'both',
@@ -143,7 +157,20 @@ describe('buildPatch', () => {
       seed: 42,
       stattrak: 1,
       nametag: undefined,
+      stickers: [{ slot: 2, id: 9, wear: 0.5 }],
+      keychain: { id: 12 },
     })
+  })
+
+  it('arma sem chaveiro manda null (tira o gravado)', () => {
+    const p = buildPatch('weapon', 2, 2, { def: 7, paint: 0 })
+    expect(p).toMatchObject({ stickers: [], keychain: null })
+  })
+
+  it('faca nunca manda stickers nem chaveiro', () => {
+    const p = buildPatch('knife', 2, 2, { def: 507, paint: 568 }, finish)
+    expect(p).not.toHaveProperty('stickers')
+    expect(p).not.toHaveProperty('keychain')
   })
 
   it('faca vai como weapon com o defindex do modelo', () => {
@@ -180,6 +207,37 @@ describe('buildPatch', () => {
       type: 'mvp',
       team: 'both',
       index: 3,
+    })
+  })
+})
+
+describe('stickers e chaveiro', () => {
+  const list = [
+    { id: '1', name: 'Sticker | Shooter', image: '1.png' },
+    { id: '2', name: 'Sticker | Shooter (Foil)', image: '2.png' },
+    { id: '3', name: 'Sticker | Crown (Foil)', image: '3.png' },
+  ]
+
+  it('busca por nome sem diferenciar maiúsculas e corta no limite', () => {
+    expect(searchAddons(list, 'foil').map((a) => a.id)).toEqual(['2', '3'])
+    expect(searchAddons(list, '', 2).map((a) => a.id)).toEqual(['1', '2'])
+    expect(searchAddons(list, 'nada')).toEqual([])
+  })
+
+  it('putSticker troca o slot e mantém a ordem', () => {
+    const a = putSticker([], { slot: 3, id: 1 })
+    const b = putSticker(a, { slot: 0, id: 2 })
+    expect(putSticker(b, { slot: 3, id: 5, wear: 0.2 })).toEqual([
+      { slot: 0, id: 2 },
+      { slot: 3, id: 5, wear: 0.2 },
+    ])
+  })
+
+  it('finishFromRow traz os stickers e o chaveiro gravados', () => {
+    const r = { ...row(2, 7, 180), stickers: [{ slot: 1, id: 4, wear: 0 }], keychain: { id: 12 } }
+    expect(finishFromRow(r)).toMatchObject({
+      stickers: [{ slot: 1, id: 4, wear: 0 }],
+      keychain: 12,
     })
   })
 })

@@ -5,8 +5,12 @@ import type { SkinsLoadoutPatchBody } from '../skins/domain';
 import {
   DEFAULT_KEYCHAIN_SLOT,
   defaultStickerTuple,
-  resolveStickers,
+  keychainColumn,
+  parseKeychain,
+  parseStickers,
+  stickerColumns,
   type SkinsItemType,
+  type StickerInput,
   type WeaponTeam,
 } from '../skins/domain';
 
@@ -69,6 +73,49 @@ function knifeNames(): Promise<Map<number, string>> {
   return knifeNamesByDefindex;
 }
 
+const catalogIdSets = new Map<string, Promise<Set<number>>>();
+
+/** Ids (`id`) de um JSON do catálogo, lidos uma vez; falha de leitura não fica em cache. */
+function catalogIds(file: string): Promise<Set<number>> {
+  let ids = catalogIdSets.get(file);
+  if (!ids) {
+    ids = readSkinCatalogFile(file).then(
+      (rows) => new Set((rows as Array<{ id?: unknown }>).map((r) => Number(r.id))),
+    );
+    ids.catch(() => catalogIdSets.delete(file));
+    catalogIdSets.set(file, ids);
+  }
+  return ids;
+}
+
+const badRequest = (message: string) => Object.assign(new Error(message), { code: 'BAD_REQUEST' });
+
+/** Stickers e chaveiro só existem em arma; faca e luvas não têm. */
+function rejectAddons(raw: SkinsLoadoutPatchBody): void {
+  if ((raw.stickers && raw.stickers.length > 0) || raw.keychain) {
+    throw badRequest('stickers_only_on_weapons');
+  }
+}
+
+/** Colunas de sticker/chaveiro a gravar; vazio quando o pedido não mexe neles. */
+async function addonColumns(raw: SkinsLoadoutPatchBody): Promise<Record<string, string>> {
+  const cols: Record<string, string> = {};
+  if (raw.stickers) {
+    const known = await catalogIds('stickers_en.json');
+    if (raw.stickers.some((s: StickerInput) => !known.has(s.id))) {
+      throw badRequest('unknown_sticker');
+    }
+    Object.assign(cols, stickerColumns(raw.stickers));
+  }
+  if (raw.keychain !== undefined) {
+    if (raw.keychain && !(await catalogIds('keychains_en.json')).has(raw.keychain.id)) {
+      throw badRequest('unknown_keychain');
+    }
+    cols.weapon_keychain = keychainColumn(raw.keychain);
+  }
+  return cols;
+}
+
 /** Espelha ramos de `update.php` no site ServerMix. */
 export async function applySkinsLoadoutPatch(
   trx: Knex,
@@ -88,6 +135,7 @@ export async function applySkinsLoadoutPatch(
   const team: WeaponTeam = raw.team;
 
   if (type === 'gloves') {
+    rejectAddons(raw);
     const paintVal = raw.paint;
     const paintStr = typeof paintVal === 'string' ? paintVal : '';
 
@@ -215,6 +263,7 @@ export async function applySkinsLoadoutPatch(
     if (!knifeLabel) {
       throw Object.assign(new Error('knife_name_required'), { code: 'BAD_REQUEST' });
     }
+    rejectAddons(raw);
     await upsertKnife(trx, steamId, team, knifeLabel);
     await upsertSkinRowLegacy(trx, steamId, team, raw, true);
     return;
@@ -225,6 +274,7 @@ export async function applySkinsLoadoutPatch(
     raw.knifeName ??
     (typeof raw.index === 'number' ? (await knifeNames()).get(raw.index) : undefined);
   if (knifeName) {
+    rejectAddons(raw);
     await upsertKnife(trx, steamId, team, knifeName);
   }
   await upsertSkinRowLegacy(trx, steamId, team, raw, false);
@@ -273,9 +323,7 @@ async function upsertSkinRowLegacy(
     throw Object.assign(new Error('invalid_paint'), { code: 'BAD_REQUEST' });
   }
 
-  const stickersTuple = resolveStickers(raw.stickers);
-  const keychain =
-    raw.keychains && raw.keychains.length > 0 ? raw.keychains[0]! : DEFAULT_KEYCHAIN_SLOT;
+  const addons = await addonColumns(raw);
 
   const existing = await trx('wp_player_skins')
     .where({ steamid: steamId, weapon_team: team, weapon_defindex: defindex })
@@ -290,12 +338,7 @@ async function upsertSkinRowLegacy(
         weapon_seed: raw.seed ?? 0,
         weapon_nametag: raw.nametag ?? null,
         weapon_stattrak: raw.stattrak ?? 0,
-        weapon_sticker_0: stickersTuple[0]!,
-        weapon_sticker_1: stickersTuple[1]!,
-        weapon_sticker_2: stickersTuple[2]!,
-        weapon_sticker_3: stickersTuple[3]!,
-        weapon_sticker_4: stickersTuple[4]!,
-        weapon_keychain: keychain,
+        ...addons,
       });
   } else {
     await trx('wp_player_skins').insert({
@@ -308,18 +351,16 @@ async function upsertSkinRowLegacy(
       weapon_nametag: raw.nametag ?? null,
       weapon_stattrak: raw.stattrak ?? 0,
       weapon_stattrak_count: 0,
-      weapon_sticker_0: stickersTuple[0]!,
-      weapon_sticker_1: stickersTuple[1]!,
-      weapon_sticker_2: stickersTuple[2]!,
-      weapon_sticker_3: stickersTuple[3]!,
-      weapon_sticker_4: stickersTuple[4]!,
-      weapon_keychain: keychain,
+      ...stickerColumns([]),
+      weapon_keychain: DEFAULT_KEYCHAIN_SLOT,
+      ...addons,
     });
   }
 }
 
 export type WeaponPaintsLoadoutDto = {
-  skins: WpPlayerSkinRow[];
+  /** Linhas como estão no banco, mais os stickers e o chaveiro já lidos dos campos `a;b;c`. */
+  skins: Array<WpPlayerSkinRow & { stickers: StickerInput[]; keychain: { id: number } | null }>;
   knives: Array<{ steamid: string; weapon_team: number; knife: string }>;
   gloves: Array<{ steamid: string; weapon_team: number; weapon_defindex: number }>;
   agents: Array<{
@@ -343,5 +384,16 @@ export async function getWeaponPaintsLoadout(
     trx('wp_player_music').where({ steamid: steamId }),
     trx('wp_player_pins').where({ steamid: steamId }),
   ]);
-  return { skins, knives, gloves, agents, music, pins };
+  return {
+    skins: skins.map((r) => ({
+      ...r,
+      stickers: parseStickers(r),
+      keychain: parseKeychain(r.weapon_keychain),
+    })),
+    knives,
+    gloves,
+    agents,
+    music,
+    pins,
+  };
 }

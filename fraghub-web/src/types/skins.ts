@@ -27,6 +27,16 @@ export type MusicCatalogEntry = {
   image: string
 }
 
+/** Linha de `stickers_en.json` e `keychains_en.json`. */
+export type AddonCatalogEntry = {
+  id: string
+  name: string
+  image: string
+}
+
+/** Sticker num dos 5 slots da arma (posição padrão do jogo); `wear` 0 = novo, 1 = raspado. */
+export type StickerSlot = { slot: number; id: number; wear?: number }
+
 export type WpPlayerSkinRow = {
   steamid: string
   weapon_team: number
@@ -43,6 +53,9 @@ export type WpPlayerSkinRow = {
   weapon_sticker_3: string
   weapon_sticker_4: string
   weapon_keychain: string
+  /** Lidos pela API dos campos `weapon_sticker_*` e `weapon_keychain`. */
+  stickers: StickerSlot[]
+  keychain: { id: number } | null
 }
 
 export type WeaponPaintsLoadout = {
@@ -66,7 +79,9 @@ export type SkinsLoadoutPatchPayload = {
   seed?: number
   nametag?: string | boolean | null
   stattrak?: number
-  stickers?: string[]
-  keychains?: string[]
+  /** Só armas. Ausente mantém os gravados; `[]` tira todos. */
+  stickers?: StickerSlot[]
+  /** Só armas. Ausente mantém; `null` tira. */
+  keychain?: { id: number } | null
   knifeName?: string
 }

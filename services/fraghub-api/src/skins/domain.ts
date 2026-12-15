@@ -29,11 +29,17 @@ export const agentModelSchema = z
   .max(64)
   .regex(/^[a-z0-9_]+\/[a-z0-9_]+$/i);
 
-/** Slot de sticker (`id;schema;x;y;wear;scale;rotation`) ou chaveiro, como o WeaponPaints grava. */
-const slotSchema = z
-  .string()
-  .max(128)
-  .regex(/^[0-9.;-]+$/);
+/** Id de sticker/chaveiro do catálogo do WeaponPaints (`stickers_en.json`, `keychains_en.json`). */
+const addonIdSchema = z.coerce.number().int().min(1).max(10_000_000);
+
+/** Sticker num dos 5 slots da arma, na posição padrão do jogo; `wear` 0 = novo, 1 = raspado. */
+export const stickerInputSchema = z.object({
+  slot: z.number().int().min(0).max(4),
+  id: addonIdSchema,
+  wear: z.number().min(0).max(1).optional(),
+});
+
+export type StickerInput = z.infer<typeof stickerInputSchema>;
 
 /**
  * Payload JSON nativo FragHub para atualização de loadout WeaponPaints.
@@ -63,8 +69,14 @@ export const skinsLoadoutPatchSchema = z.object({
   seed: z.coerce.number().int().min(0).max(1000).optional(),
   nametag: skinsNametagSchema,
   stattrak: z.coerce.number().int().min(0).max(1).optional(),
-  stickers: z.array(slotSchema).length(5).optional(),
-  keychains: z.array(slotSchema).min(1).max(5).optional(),
+  /** Só armas. Ausente mantém os stickers gravados; `[]` tira todos. */
+  stickers: z
+    .array(stickerInputSchema)
+    .max(5)
+    .refine((a) => new Set(a.map((x) => x.slot)).size === a.length, 'slot repetido')
+    .optional(),
+  /** Só armas. Ausente mantém o chaveiro gravado; `null` tira. */
+  keychain: z.object({ id: addonIdSchema }).nullable().optional(),
   /** Nome técnico da faca (`weapon_knife_karambit`) quando `type` é `knifes`. */
   knifeName: z
     .string()
@@ -86,10 +98,43 @@ export function defaultStickerTuple(): SkinsStickerTuple {
   return [d, d, d, d, d] as const;
 }
 
-export function resolveStickers(rows?: readonly string[]): SkinsStickerTuple {
-  const fallback = defaultStickerTuple();
-  if (!rows || rows.length < 5) {
-    return fallback;
+/*
+ * Formato lido pelo WeaponPaints build-484 (WeaponSynchronization.cs):
+ * sticker `id;schema;x;y;wear;scale;rotation`, chaveiro `id;x;y;z;seed`. Com x=y=0 o plugin não
+ * mexe no schema e o jogo usa a posição padrão do slot; scale 0 e rotation 0 como o site de
+ * referência (LielXD) grava. Os 5 campos precisam ser válidos: o plugin numera o slot pela posição
+ * na lista dos que conseguiu ler.
+ */
+const num = (n: number) => String(Math.round(n * 1000) / 1000);
+
+/** Colunas `weapon_sticker_0..4` para os stickers pedidos; slot sem sticker fica no padrão. */
+export function stickerColumns(stickers: readonly StickerInput[]): Record<string, string> {
+  const cols: Record<string, string> = {};
+  defaultStickerTuple().forEach((d, slot) => (cols[`weapon_sticker_${slot}`] = d));
+  for (const s of stickers) {
+    cols[`weapon_sticker_${s.slot}`] = `${s.id};0;0;0;${num(s.wear ?? 0)};0;0`;
   }
-  return [rows[0]!, rows[1]!, rows[2]!, rows[3]!, rows[4]!];
+  return cols;
+}
+
+export const keychainColumn = (k: { id: number } | null): string =>
+  k ? `${k.id};0;0;0;0` : DEFAULT_KEYCHAIN_SLOT;
+
+/** Stickers gravados na linha (id 0 = slot vazio). */
+export function parseStickers(row: Record<string, unknown>): StickerInput[] {
+  const out: StickerInput[] = [];
+  for (let slot = 0; slot <= 4; slot++) {
+    const p = String(row[`weapon_sticker_${slot}`] ?? '').split(';');
+    const id = Number(p[0]);
+    if (p.length === 7 && Number.isInteger(id) && id > 0) {
+      out.push({ slot, id, wear: Number(p[4]) || 0 });
+    }
+  }
+  return out;
+}
+
+export function parseKeychain(value: unknown): { id: number } | null {
+  const p = String(value ?? '').split(';');
+  const id = Number(p[0]);
+  return p.length === 5 && Number.isInteger(id) && id > 0 ? { id } : null;
 }

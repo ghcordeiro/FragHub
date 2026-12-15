@@ -1,5 +1,6 @@
 import { httpClient } from './http'
 import type {
+  AddonCatalogEntry,
   AgentCatalogEntry,
   GloveCatalogEntry,
   MusicCatalogEntry,
@@ -31,6 +32,14 @@ export const skinsService = {
 
   getMusicEn(): Promise<MusicCatalogEntry[]> {
     return skinsService.getCatalogFile<MusicCatalogEntry[]>('music_en.json')
+  },
+
+  getStickersEn(): Promise<AddonCatalogEntry[]> {
+    return skinsService.getCatalogFile<AddonCatalogEntry[]>('stickers_en.json')
+  },
+
+  getKeychainsEn(): Promise<AddonCatalogEntry[]> {
+    return skinsService.getCatalogFile<AddonCatalogEntry[]>('keychains_en.json')
   },
 
   getLoadout(): Promise<WeaponPaintsLoadout> {

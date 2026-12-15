@@ -12,6 +12,8 @@ vi.mock('@/services/skinsService', () => ({
     getGlovesEn: vi.fn(),
     getAgentsEn: vi.fn(),
     getMusicEn: vi.fn(),
+    getStickersEn: vi.fn(),
+    getKeychainsEn: vi.fn(),
     getLoadout: vi.fn(),
     patchLoadout: vi.fn(),
   },
@@ -63,6 +65,11 @@ beforeEach(() => {
   svc.getGlovesEn.mockResolvedValue([])
   svc.getAgentsEn.mockResolvedValue([])
   svc.getMusicEn.mockResolvedValue([])
+  svc.getStickersEn.mockResolvedValue([
+    { id: '1', name: 'Sticker | Shooter', image: 's1.png' },
+    { id: '76', name: 'Sticker | Crown (Foil)', image: 's76.png' },
+  ])
+  svc.getKeychainsEn.mockResolvedValue([{ id: '12', name: "Charm | Lil' Ava", image: 'k.png' }])
   svc.getLoadout.mockResolvedValue(emptyLoadout)
   svc.patchLoadout.mockResolvedValue(emptyLoadout)
 })
@@ -94,6 +101,26 @@ describe('SkinsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Salvar nos dois lados' }))
     expect(svc.patchLoadout).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'weapon', team: 'both', index: 1, paint: 37 })
+    )
+  })
+
+  it('põe sticker no slot e chaveiro e manda junto com a skin', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: /^Desert Eagle: Padrão/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Blaze/ }))
+    await userEvent.click(screen.getByText(/Stickers e chaveiro/))
+    await userEvent.click(screen.getByRole('button', { name: 'Sticker 3: vazio' }))
+    await userEvent.click(await screen.findByRole('button', { name: /Crown \(Foil\)/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Chaveiro: vazio/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Lil' Ava/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar no CT' }))
+    expect(svc.patchLoadout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 1,
+        paint: 37,
+        stickers: [{ slot: 2, id: 76, wear: 0 }],
+        keychain: { id: 12 },
+      })
     )
   })
 

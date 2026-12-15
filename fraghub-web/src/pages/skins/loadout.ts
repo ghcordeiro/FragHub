@@ -1,9 +1,11 @@
 import type {
+  AddonCatalogEntry,
   AgentCatalogEntry,
   GloveCatalogEntry,
   MusicCatalogEntry,
   SkinCatalogEntry,
   SkinsLoadoutPatchPayload,
+  StickerSlot,
   WeaponPaintsLoadout,
   WpPlayerSkinRow,
 } from '@/types/skins'
@@ -147,9 +149,42 @@ export function gloveModels(gloves: GloveCatalogEntry[]): Array<[number, string]
 
 export type PickerKind = 'weapon' | 'knife' | 'gloves' | 'agent' | 'music'
 
-export type Finish = { wear: number; seed: number; nametag: string; stattrak: boolean }
+export type Finish = {
+  wear: number
+  seed: number
+  nametag: string
+  stattrak: boolean
+  /** Só armas (faca e luvas não têm sticker nem chaveiro). */
+  stickers: StickerSlot[]
+  keychain: number | null
+}
 
-export const DEFAULT_FINISH: Finish = { wear: 0.000001, seed: 0, nametag: '', stattrak: false }
+export const DEFAULT_FINISH: Finish = {
+  wear: 0.000001,
+  seed: 0,
+  nametag: '',
+  stattrak: false,
+  stickers: [],
+  keychain: null,
+}
+
+/** Catálogos de stickers e chaveiros, carregados à parte (o de stickers tem ~12 mil itens). */
+export type Addons = { stickers: AddonCatalogEntry[]; keychains: AddonCatalogEntry[] }
+
+/** Até `limit` itens cujo nome contém a busca; sem busca, os primeiros do catálogo. */
+export function searchAddons(list: AddonCatalogEntry[], query: string, limit = 48) {
+  const q = query.trim().toLowerCase()
+  const out: AddonCatalogEntry[] = []
+  for (const a of list) {
+    if (out.length >= limit) break
+    if (!q || a.name.toLowerCase().includes(q)) out.push(a)
+  }
+  return out
+}
+
+/** Põe (ou troca) o sticker do slot, mantendo a lista em ordem de slot. */
+export const putSticker = (stickers: StickerSlot[], next: StickerSlot): StickerSlot[] =>
+  [...stickers.filter((s) => s.slot !== next.slot), next].sort((a, b) => a.slot - b.slot)
 
 /**
  * Corpo do PATCH /skins/loadout para a escolha do seletor.
@@ -174,11 +209,17 @@ export function buildPatch(
   if (kind === 'gloves') return { type: 'gloves', ...base }
   const nametag = finish.nametag.trim()
   // Faca vai como 'weapon': a API grava o modelo em wp_player_knife pelo defindex.
-  return {
-    type: 'weapon',
+  const weapon = {
+    type: 'weapon' as const,
     ...base,
     stattrak: finish.stattrak ? 1 : 0,
     nametag: nametag === '' ? undefined : nametag,
+  }
+  if (kind !== 'weapon') return weapon
+  return {
+    ...weapon,
+    stickers: finish.stickers,
+    keychain: finish.keychain ? { id: finish.keychain } : null,
   }
 }
 
@@ -189,5 +230,7 @@ export function finishFromRow(row: WpPlayerSkinRow | null): Finish {
     seed: Number(row.weapon_seed) || 0,
     nametag: row.weapon_nametag ?? '',
     stattrak: row.weapon_stattrak === 1,
+    stickers: row.stickers,
+    keychain: row.keychain?.id ?? null,
   }
 }
