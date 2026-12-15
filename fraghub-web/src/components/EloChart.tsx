@@ -1,94 +1,61 @@
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  ReferenceLine,
-  Dot,
-} from 'recharts'
 import type { EloHistoryEntry } from '@/services/playerService'
+import { mapName, signed } from './stats'
 import styles from './EloChart.module.css'
 
 interface EloChartProps {
   data: EloHistoryEntry[]
-  baseElo?: number
 }
 
-interface TooltipPayload {
-  value: number
-  payload: EloHistoryEntry
-}
+const W = 600
+const H = 200
 
-function CustomTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean
-  payload?: TooltipPayload[]
-}) {
-  if (!active || !payload?.length) return null
-  const entry = payload[0].payload
-  const sign = entry.change >= 0 ? '+' : ''
-  const date = new Date(entry.timestamp).toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: 'short',
-  })
-  return (
-    <div className={styles.tooltip}>
-      <p className={styles.tooltipElo}>{entry.eloAfter} ELO</p>
-      <p className={`${styles.tooltipChange} ${entry.change >= 0 ? styles.win : styles.loss}`}>
-        {sign}{entry.change}
-      </p>
-      <p className={styles.tooltipDate}>{date}</p>
-    </div>
-  )
-}
-
-function CustomDot(props: {
-  cx?: number
-  cy?: number
-  payload?: EloHistoryEntry
-}) {
-  const { cx, cy, payload } = props
-  if (cx == null || cy == null || !payload) return null
-  const fill = payload.result === 'win' ? 'var(--color-win)' : 'var(--color-loss)'
-  return <Dot cx={cx} cy={cy} r={4} fill={fill} stroke="none" />
-}
-
-export function EloChart({ data, baseElo }: EloChartProps) {
+/** Evolução do ELO: linha em SVG, um ponto por partida (verde vitória, vermelho derrota), mais recente à direita. */
+export function EloChart({ data }: EloChartProps) {
   if (!data.length) {
-    return <p className={styles.empty}>Sem histórico de ELO ainda.</p>
+    return <p className={styles.empty}>O gráfico aparece depois da primeira partida valendo ELO.</p>
   }
-
-  const chartData = data.map((e, i) => ({ ...e, index: i + 1 }))
-  const ref = baseElo ?? data[0].eloAfter - data[0].change
+  const values = [data[0].eloAfter - data[0].change, ...data.map((d) => d.eloAfter)]
+  const lo = Math.min(...values)
+  const hi = Math.max(...values)
+  const pad = Math.max(10, (hi - lo) * 0.15)
+  const min = Math.floor(lo - pad)
+  const max = Math.ceil(hi + pad)
+  const x = (i: number) => (i / (values.length - 1)) * W
+  const y = (v: number) => H - ((v - min) / (max - min)) * H
+  const line = values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')
+  const first = values[0]
+  const last = values[values.length - 1]
+  const net = last - first
 
   return (
-    <div className={styles.wrapper}>
-      <ResponsiveContainer width="100%" height={180}>
-        <LineChart data={chartData} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--outline)" opacity={0.3} />
-          <XAxis dataKey="index" hide />
-          <YAxis
-            domain={['auto', 'auto']}
-            tick={{ fontSize: 11, fill: 'var(--on-surface-variant)' }}
-            width={40}
-          />
-          <Tooltip content={<CustomTooltip />} />
-          <ReferenceLine y={ref} stroke="var(--outline)" strokeDasharray="4 2" opacity={0.5} />
-          <Line
-            type="monotone"
-            dataKey="eloAfter"
-            stroke="var(--primary)"
-            strokeWidth={2}
-            dot={<CustomDot />}
-            activeDot={{ r: 6, fill: 'var(--primary)' }}
-          />
-        </LineChart>
-      </ResponsiveContainer>
-    </div>
+    <figure className={styles.figure}>
+      <div className={styles.chart}>
+        <div className={styles.axis} aria-hidden="true">
+          <span>{max}</span>
+          <span>{Math.round((max + min) / 2)}</span>
+          <span>{min}</span>
+        </div>
+        <div className={styles.plot}>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" x2={W} y1={y(first)} y2={y(first)} className={styles.baseline} />
+            <path d={`${line}L${W},${H}L0,${H}Z`} className={styles.area} />
+            <path d={line} className={styles.line} />
+          </svg>
+          {data.map((d, i) => (
+            <span
+              key={`${d.matchId}-${i}`}
+              className={`${styles.dot} ${d.result === 'win' ? styles.win : styles.loss}`}
+              style={{ left: `${(x(i + 1) / W) * 100}%`, top: `${(y(d.eloAfter) / H) * 100}%` }}
+              title={`${d.map ? `${mapName(d.map)} · ` : ''}${signed(d.change)}${
+                d.base != null ? ` (time ${signed(d.base)}, desempenho ${signed(d.performance)})` : ''
+              } → ${d.eloAfter}`}
+            />
+          ))}
+        </div>
+      </div>
+      <figcaption className={styles.caption}>
+        Últimas {data.length} partidas: de {first} para {last} ({signed(net)})
+      </figcaption>
+    </figure>
   )
 }

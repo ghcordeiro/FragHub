@@ -60,7 +60,7 @@ export function LeaderboardPage() {
         <p className={styles.pageTag}>Global</p>
         <h1 className={styles.title}>Ranking</h1>
         {total > 0 && (
-          <p className={styles.meta}>{total.toLocaleString('pt-BR')} jogadores classificados</p>
+          <p className={styles.meta}>{total.toLocaleString('pt-BR')} jogadores com partida</p>
         )}
       </div>
 
@@ -85,7 +85,9 @@ export function LeaderboardPage() {
         </>
       ) : (
         <div className={styles.empty}>
-          <p className={styles.emptyText}>Nenhum jogador registrado ainda.</p>
+          <p className={styles.emptyText}>
+            Ninguém no ranking ainda: ele mostra quem já terminou pelo menos uma partida.
+          </p>
         </div>
       )}
     </div>

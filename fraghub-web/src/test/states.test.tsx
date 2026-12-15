@@ -29,7 +29,7 @@ describe('LeaderboardPage', () => {
     renderAt(<LeaderboardPage />)
     expect(screen.getByText('Carregando ranking…')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Nenhum jogador/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ninguém no ranking/)).not.toBeInTheDocument()
   })
 
   it('mostra o erro sem a mensagem de vazio', async () => {
@@ -38,13 +38,13 @@ describe('LeaderboardPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Não foi possível carregar o ranking'
     )
-    expect(screen.queryByText(/Nenhum jogador/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Ninguém no ranking/)).not.toBeInTheDocument()
   })
 
   it('mostra o vazio sem erro', async () => {
     getLeaderboard.mockResolvedValue({ players: [], total: 0 } as never)
     renderAt(<LeaderboardPage />)
-    expect(await screen.findByText('Nenhum jogador registrado ainda.')).toBeInTheDocument()
+    expect(await screen.findByText(/Ninguém no ranking ainda/)).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

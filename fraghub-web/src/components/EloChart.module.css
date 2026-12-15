@@ -1,51 +1,81 @@
-:root {
-  --color-win: #4ade80;
-  --color-loss: #f87171;
+.figure {
+  margin: 0;
 }
 
-.wrapper {
-  background: var(--surface-container, #1e1e2e);
-  border-radius: var(--radius-lg, 8px);
-  padding: var(--sp-md, 16px) var(--sp-sm, 8px) var(--sp-sm, 8px);
+.chart {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: var(--sp-sm);
+  height: 200px;
+}
+
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.plot {
+  position: relative;
+  border-bottom: 1px solid var(--outline);
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.baseline {
+  stroke: var(--on-surface-dim);
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.area {
+  fill: var(--primary-dim);
+}
+
+.line {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  border: 2px solid var(--surface-container-low);
+}
+
+.win {
+  background: var(--success);
+}
+
+.loss {
+  background: var(--error);
+}
+
+.caption {
+  margin-top: var(--sp-sm);
+  font-size: 0.8125rem;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
 }
 
 .empty {
   color: var(--on-surface-variant);
   font-size: 0.875rem;
-  text-align: center;
-  padding: var(--sp-lg, 24px) 0;
-}
-
-.tooltip {
-  background: var(--surface, #13131f);
-  border: 1px solid var(--outline, #8c909f);
-  border-radius: var(--radius-md, 4px);
-  padding: var(--sp-sm, 8px) var(--sp-md, 16px);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
-.tooltipElo {
-  font-weight: 600;
-  color: var(--on-surface);
-  margin: 0;
-}
-
-.tooltipChange {
-  font-weight: 700;
-  margin: 0;
-}
-
-.tooltipChange.win {
-  color: var(--color-win);
-}
-
-.tooltipChange.loss {
-  color: var(--color-loss);
-}
-
-.tooltipDate {
-  color: var(--on-surface-variant);
-  margin: 0;
-  font-size: 0.75rem;
 }
