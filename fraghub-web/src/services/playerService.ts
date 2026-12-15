@@ -1,10 +1,11 @@
 import { httpClient } from './http'
-import type { Player, MatchRecord } from '@/types/player'
+import type { LevelInfo, Player, PlayerMatchLine, PlayerStats } from '@/types/player'
 
 interface PlayerProfileApi {
   id: number
   displayName: string
   level: number
+  levelInfo?: LevelInfo
   eloRating: number
   steamId: string | null
   avatarUrl?: string | null
@@ -24,39 +25,8 @@ interface PlayerProfileApi {
   }
 }
 
-export interface PlayerStatsApi {
-  matchesPlayed: number
-  wins: number
-  losses: number
-  draws: number
-  kills: number
-  deaths: number
-  assists: number
-  headshots: number
-  mvps: number
-  kdr: number
-  hsPercent: number
-  avgKillsPerMatch: number
-}
-
-interface MatchRecordApi {
-  matchId: number
-  game: string
-  map: string
-  team1Score: number
-  team2Score: number
-  winner: string
-  playedAt: string
-  yourStats: {
-    team: string
-    kills: number
-    deaths: number
-    assists: number
-  }
-}
-
 interface PlayerMatchesApiResponse {
-  data: MatchRecordApi[]
+  data: PlayerMatchLine[]
   meta: { total: number; page: number; limit: number; totalPages: number }
 }
 
@@ -71,6 +41,7 @@ function mapProfileApiToPlayer(p: PlayerProfileApi): Player {
     avatarUrl: p.avatarUrl ?? null,
     teamspeakUids: p.teamspeakUids ?? [],
     level: p.level,
+    levelInfo: p.levelInfo,
     elo: p.eloRating,
     totalMatches: played,
     wins,
@@ -80,30 +51,16 @@ function mapProfileApiToPlayer(p: PlayerProfileApi): Player {
   }
 }
 
-function mapMatchApiToRecord(r: MatchRecordApi): MatchRecord {
-  const kills = r.yourStats.kills
-  const deaths = r.yourStats.deaths
-  const kdRatio = deaths > 0 ? Math.round((kills / deaths) * 100) / 100 : kills
-  const result: 'win' | 'loss' | 'tie' =
-    r.winner === 'draw' ? 'tie' : r.winner === r.yourStats.team ? 'win' : 'loss'
-  return {
-    id: String(r.matchId),
-    date: new Date(r.playedAt),
-    map: r.map,
-    result,
-    kills,
-    deaths,
-    kdRatio,
-    hsPercentage: 0,
-  }
-}
-
 export interface EloHistoryEntry {
   matchId: number
   eloAfter: number
   change: number
   result: 'win' | 'loss'
   timestamp: string
+  map?: string | null
+  /** Parte do time e ajuste pelo desempenho; null em linhas antigas. */
+  base?: number | null
+  performance?: number | null
 }
 
 export const playerService = {
@@ -136,8 +93,8 @@ export const playerService = {
     )
   },
 
-  async getPlayerStats(playerId: string): Promise<PlayerStatsApi> {
-    return httpClient.get<PlayerStatsApi>(`/players/${playerId}/stats`)
+  async getPlayerStats(playerId: string): Promise<PlayerStats> {
+    return httpClient.get<PlayerStats>(`/players/${playerId}/stats`)
   },
 
   async getEloHistory(playerId: string): Promise<EloHistoryEntry[]> {
@@ -151,12 +108,12 @@ export const playerService = {
     playerId: string,
     page: number = 1,
     limit: number = 10,
-  ): Promise<{ data: MatchRecord[]; totalPages: number; total: number }> {
+  ): Promise<{ data: PlayerMatchLine[]; totalPages: number; total: number }> {
     const response = await httpClient.get<PlayerMatchesApiResponse>(
       `/players/${playerId}/matches?page=${page}&limit=${limit}`,
     )
     return {
-      data: response.data.map(mapMatchApiToRecord),
+      data: response.data,
       totalPages: response.meta.totalPages,
       total: response.meta.total,
     }

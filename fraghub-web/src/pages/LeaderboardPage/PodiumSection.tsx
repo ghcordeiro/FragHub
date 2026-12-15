@@ -9,7 +9,7 @@ interface PodiumSectionProps {
 
 function PodiumCard({ player, position }: { player: Player; position: number }) {
   const isFirst = position === 1
-  const labels = ['', '🥇 #1', '🥈 #2', '🥉 #3']
+  const labels = ['', '#1', '#2', '#3']
 
   return (
     <div className={`${styles.card}${isFirst ? ` ${styles.first}` : ''}`}>

@@ -14,7 +14,7 @@ interface PlayersListApiRow {
   eloRating: number
   steamId: string | null
   avatarUrl?: string | null
-  stats: { wins: number; losses: number; kdr: number }
+  stats: { wins: number; losses: number; matchesPlayed?: number; kdr: number }
 }
 
 interface PlayersListApiResponse {
@@ -25,7 +25,7 @@ interface PlayersListApiResponse {
 function mapListRowToPlayer(r: PlayersListApiRow): Player {
   const wins = r.stats?.wins ?? 0
   const losses = r.stats?.losses ?? 0
-  const played = wins + losses
+  const played = r.stats?.matchesPlayed ?? wins + losses
   return {
     id: String(r.id),
     name: r.displayName,

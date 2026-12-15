@@ -20,14 +20,30 @@ const names = [
   'lulu',
   'dudaaa',
 ]
-const players = names.map((n, i) => ({
-  id: i + 1,
-  displayName: n,
-  level: Math.max(1, 10 - i),
-  eloRating: 2150 - i * 105,
-  steamId: `7656119800000${1000 + i}`,
-  stats: { wins: 40 - i * 2, losses: 18 + i, kdr: +(1.62 - i * 0.07).toFixed(2) },
-}))
+// Mesma escala de services/fraghub-api/src/utils/elo.ts.
+const LV = [0, 800, 875, 950, 1000, 1050, 1125, 1200, 1300, 1450]
+const TIER = ['Recruta', 'Soldado', 'Combatente', 'Veterano', 'Comandante']
+const level = (elo) => LV.filter((m) => elo >= m).length
+const levelInfo = (elo) => {
+  const l = level(elo)
+  return { level: l, tier: TIER[Math.floor((l - 1) / 2)], min: LV[l - 1], next: LV[l] ?? null }
+}
+const players = names.map((n, i) => {
+  const elo = 1520 - i * 52
+  return {
+    id: i + 1,
+    displayName: n,
+    level: level(elo),
+    eloRating: elo,
+    steamId: `7656119800000${1000 + i}`,
+    stats: {
+      wins: 40 - i * 2,
+      losses: 18 + i,
+      matchesPlayed: 58 - i,
+      kdr: +(1.62 - i * 0.07).toFixed(2),
+    },
+  }
+})
 const maps = [
   'de_mirage',
   'de_inferno',
@@ -54,58 +70,125 @@ const matches = Array.from({ length: 14 }, (_, i) => {
     playerCount: 10,
   }
 })
+const seq = (a, b) =>
+  Array.from({ length: a + b }, (_, i) => ((i * 7) % 5 < 3 ? 'team1' : 'team2'))
 const detail = (id) => {
   const m = matches.find((x) => x.id === +id) || matches[0]
+  const rounds = m.team1Score + m.team2Score
+  // Ajusta a sequência para bater com o placar.
+  const hist = seq(m.team1Score, m.team2Score)
+  let t1 = hist.filter((w) => w === 'team1').length
+  for (let i = hist.length - 1; t1 !== m.team1Score && i >= 0; i--) {
+    if (t1 > m.team1Score && hist[i] === 'team1') (hist[i] = 'team2'), t1--
+    else if (t1 < m.team1Score && hist[i] === 'team2') (hist[i] = 'team1'), t1++
+  }
   return {
     ...m,
-    players: players.slice(0, 10).map((p, i) => ({
-      steamId: p.steamId,
-      userId: String(p.id),
-      displayName: p.displayName,
-      team: i < 5 ? 'team1' : 'team2',
-      kills: 24 - i,
-      deaths: 12 + (i % 5),
-      assists: 3 + (i % 4),
-      headshots: 10 - (i % 6),
-      mvps: 4 - (i % 4),
-      score: 60 - i * 3,
-      kdr: +((24 - i) / (12 + (i % 5))).toFixed(2),
-    })),
+    rounds,
+    roundHistory: +id === 99 ? null : hist,
+    players: players.slice(0, 10).map((p, i) => {
+      const kills = 24 - i,
+        deaths = 12 + (i % 5),
+        damage = (110 - i * 6) * rounds,
+        team = i < 5 ? 'team1' : 'team2'
+      const won = m.winner === team
+      return {
+        steamId: p.steamId,
+        userId: String(p.id),
+        displayName: p.displayName,
+        avatarUrl: null,
+        team,
+        kills,
+        deaths,
+        assists: 3 + (i % 4),
+        headshots: 10 - (i % 6),
+        mvps: 4 - (i % 4),
+        score: 60 - i * 3,
+        kdr: +(kills / deaths).toFixed(2),
+        plusMinus: kills - deaths,
+        hsPercent: Math.round(((10 - (i % 6)) / kills) * 1000) / 10,
+        adr: Math.round((damage / rounds) * 10) / 10,
+        rating: +(1.45 - i * 0.07).toFixed(2),
+        utilityDamage: 80 + i * 5,
+        enemiesFlashed: 3 + (i % 3),
+        multiKills: { k2: 3, k3: 1, k4: i === 0 ? 1 : 0, k5: 0 },
+        clutches: { v1: i % 2, v2: 0 },
+        eloChange: won ? 18 - (i % 5) * 2 : -(12 + (i % 5) * 2),
+        eloAfter: p.eloRating,
+      }
+    }),
   }
 }
 const profile = (id) => {
+  if (+id === 99)
+    return {
+      id: 99,
+      displayName: 'novato_sem_jogo',
+      level: 5,
+      levelInfo: levelInfo(1000),
+      eloRating: 1000,
+      steamId: null,
+      role: 'player',
+      createdAt: '2026-12-01T00:00:00Z',
+    }
   const p = players.find((x) => x.id === +id) || players[0]
+  return { ...p, levelInfo: levelInfo(p.eloRating), role: 'player', createdAt: '2026-04-01T00:00:00Z' }
+}
+const statsOf = (id) => {
+  if (+id === 99)
+    return {
+      matchesPlayed: 0, wins: 0, losses: 0, draws: 0, winRate: 0, kills: 0, deaths: 0, assists: 0, headshots: 0,
+      mvps: 0, rounds: 0, kdr: 0, kpr: 0, hsPercent: 0, adr: null, rating: null, streak: null, form: [],
+      multiKills: { k2: null, k3: null, k4: null, k5: null }, clutches: { v1: null, v2: null },
+      utilityDamage: null, enemiesFlashed: null, maps: [],
+    }
   return {
-    ...p,
-    role: 'player',
-    createdAt: '2026-04-01T00:00:00Z',
-    stats: {
-      ...p.stats,
-      matchesPlayed: p.stats.wins + p.stats.losses,
-      kills: 1210,
-      deaths: 760,
-      assists: 300,
-      hsPercent: 48.5,
-    },
+    matchesPlayed: 56, wins: 34, losses: 21, draws: 1, winRate: 60.7, kills: 1210, deaths: 980, assists: 300,
+    headshots: 587, mvps: 98, rounds: 1290, kdr: 1.23, kpr: 0.94, hsPercent: 48.5, adr: 88.4, rating: 1.18,
+    streak: { result: 'win', count: 3 }, form: ['win', 'win', 'win', 'loss', 'win'],
+    multiKills: { k2: 141, k3: 38, k4: 9, k5: 2 }, clutches: { v1: 17, v2: 5 },
+    utilityDamage: 4120, enemiesFlashed: 312,
+    maps: maps.map((map, i) => ({
+      map, matches: 14 - i * 2, wins: 8 - i, winRate: Math.round(((8 - i) / (14 - i * 2)) * 1000) / 10,
+      kdr: +(1.4 - i * 0.08).toFixed(2), adr: i === 6 ? null : 95 - i * 3, rating: +(1.3 - i * 0.05).toFixed(2),
+    })),
   }
 }
-const elo = Array.from({ length: 20 }, (_, i) => ({
-  matchId: 80 + i,
-  eloAfter: 1800 + Math.round(Math.sin(i / 2) * 60) + i * 17,
-  change: i % 3 ? 22 : -18,
-  result: i % 3 ? 'win' : 'loss',
-  timestamp: new Date(now - (20 - i) * day).toISOString(),
-}))
-const pm = matches.slice(0, 10).map((m, i) => ({
-  matchId: m.id,
-  game: 'cs2',
-  map: m.map,
-  team1Score: m.team1Score,
-  team2Score: m.team2Score,
-  winner: m.winner,
-  playedAt: m.playedAt,
-  yourStats: { team: 'team1', kills: 18 + (i % 7), deaths: 12 + (i % 5), assists: 4 },
-}))
+const elo = Array.from({ length: 20 }, (_, i) => {
+  const change = i % 3 ? 14 + (i % 4) * 3 : -(10 + (i % 5) * 2)
+  const base = change > 0 ? 15 : -15
+  return {
+    matchId: 80 + i,
+    eloAfter: 1250 + Math.round(Math.sin(i / 2) * 40) + i * 9,
+    change,
+    base,
+    performance: change - base,
+    result: change > 0 ? 'win' : 'loss',
+    timestamp: new Date(now - (20 - i) * day).toISOString(),
+    map: maps[i % maps.length],
+  }
+})
+const pm = matches.slice(0, 10).map((m, i) => {
+  const own = m.winner === 'team1' ? Math.max(m.team1Score, m.team2Score) : Math.min(m.team1Score, m.team2Score)
+  const opp = m.team1Score + m.team2Score - own
+  return {
+    matchId: m.id,
+    map: m.map,
+    playedAt: m.playedAt,
+    result: own > opp ? 'win' : own < opp ? 'loss' : 'draw',
+    score: { own, opp },
+    rounds: own + opp,
+    kills: 18 + (i % 7),
+    deaths: 12 + (i % 5),
+    assists: 4,
+    mvps: 2,
+    kdr: +((18 + (i % 7)) / (12 + (i % 5))).toFixed(2),
+    hsPercent: 45 + i,
+    adr: i > 7 ? null : 92 - i * 3,
+    rating: i > 7 ? +(1.02 + i * 0.01).toFixed(2) : +(1.32 - i * 0.06).toFixed(2),
+    eloChange: own > opp ? 16 + (i % 3) : -(13 + (i % 3)),
+  }
+})
 const meta = (total, limit = 20) => ({
   total,
   page: 1,
@@ -167,8 +250,10 @@ function api(u) {
   if (p === '/matches') return { data: matches, meta: meta(matches.length) }
   let m
   if ((m = p.match(/^\/matches\/(\d+)$/))) return detail(m[1])
-  if ((m = p.match(/^\/players\/(\d+)\/elo-history$/))) return { history: elo }
-  if ((m = p.match(/^\/players\/(\d+)\/matches$/))) return { data: pm, meta: meta(pm.length, 10) }
+  if ((m = p.match(/^\/players\/(\d+)\/elo-history$/))) return { history: m[1] === '99' ? [] : elo }
+  if ((m = p.match(/^\/players\/(\d+)\/stats$/))) return statsOf(m[1])
+  if ((m = p.match(/^\/players\/(\d+)\/matches$/)))
+    return m[1] === '99' ? { data: [], meta: meta(0, 10) } : { data: pm, meta: { ...meta(56, 10), total: 56 } }
   if ((m = p.match(/^\/players\/(\d+)$/))) return profile(m[1])
   if (p === '/live') return { isLive: false }
   return null

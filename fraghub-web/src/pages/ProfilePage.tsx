@@ -1,17 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
-import { LevelBadge } from '@/components/LevelBadge'
-import { PlayerAvatar } from '@/components/PlayerAvatar'
-import { EloChart } from '@/components/LazyEloChart'
+import { PlayerOverview } from '@/components/PlayerOverview'
 import { Button } from '@/components/ui'
 import { ErrorAlert } from '@/components/ui'
 import { playerService } from '@/services/playerService'
-import type { EloHistoryEntry } from '@/services/playerService'
 import { adminService } from '@/services/adminService'
 import { AUTH_BASE_URL } from '@/services/http'
 import { useSessionStore } from '@/store'
-import type { Player, MatchRecord } from '@/types/player'
+import type { Player } from '@/types/player'
 import styles from './ProfilePage.module.css'
 
 export function ProfilePage() {
@@ -22,71 +19,33 @@ export function ProfilePage() {
   const isAdmin = currentUser?.role === 'admin'
 
   const [player, setPlayer] = useState<Player | null>(null)
-  const [matches, setMatches] = useState<MatchRecord[]>([])
-  const [matchesTotalPages, setMatchesTotalPages] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
-  const [isMatchesLoading, setIsMatchesLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isEditingName, setIsEditingName] = useState(false)
   const [editedName, setEditedName] = useState('')
   const [isSavingName, setIsSavingName] = useState(false)
-  const [currentPage, setCurrentPage] = useState(1)
-  const [eloHistory, setEloHistory] = useState<EloHistoryEntry[]>([])
   const [tsUid, setTsUid] = useState('')
   const [isSavingTs, setIsSavingTs] = useState(false)
   const [isSyncingSteam, setIsSyncingSteam] = useState(false)
 
-  // Load player profile and stats once
   useEffect(() => {
-    const loadProfile = async () => {
-      try {
-        setIsLoading(true)
-        const playerData = await playerService.getCurrentPlayer()
-        setEditedName(playerData.name)
-        const statsData = await playerService.getPlayerStats(playerData.id)
-        setPlayer({
-          ...playerData,
-          totalMatches: statsData.matchesPlayed,
-          wins: statsData.wins,
-          winPercentage:
-            statsData.matchesPlayed > 0
-              ? Math.round((statsData.wins / statsData.matchesPlayed) * 1000) / 10
-              : 0,
-          kdRatio: statsData.kdr,
-          hsPercentage: statsData.hsPercent,
-        })
-      } catch (err) {
-        setError('Não foi possível carregar o perfil')
+    let alive = true
+    playerService
+      .getCurrentPlayer()
+      .then((p) => {
+        if (!alive) return
+        setPlayer(p)
+        setEditedName(p.name)
+      })
+      .catch((err: unknown) => {
+        if (alive) setError('Não foi possível carregar o perfil')
         console.error(err)
-      } finally {
-        setIsLoading(false)
-      }
+      })
+      .finally(() => alive && setIsLoading(false))
+    return () => {
+      alive = false
     }
-    loadProfile()
   }, [searchParams])
-
-  useEffect(() => {
-    if (!player) return
-    playerService.getEloHistory(player.id).then(setEloHistory).catch(() => {})
-  }, [player?.id])
-
-  // Load matches separately, re-runs on page change
-  useEffect(() => {
-    if (!player) return
-    const loadMatches = async () => {
-      try {
-        setIsMatchesLoading(true)
-        const result = await playerService.getPlayerMatches(player.id, currentPage)
-        setMatches(result.data)
-        setMatchesTotalPages(result.totalPages)
-      } catch (err) {
-        console.error(err)
-      } finally {
-        setIsMatchesLoading(false)
-      }
-    }
-    void loadMatches()
-  }, [player?.id, currentPage])
 
   const handleNameEdit = async () => {
     if (!player || editedName.length < 2 || editedName.length > 32) {
@@ -96,7 +55,7 @@ export function ProfilePage() {
     setIsSavingName(true)
     try {
       const updated = await playerService.updatePlayerName(editedName)
-      setPlayer(updated)
+      setPlayer({ ...player, name: updated.name })
       setIsEditingName(false)
       setError(null)
     } catch (err) {
@@ -156,18 +115,6 @@ export function ProfilePage() {
     window.location.href = url.toString()
   }
 
-  const resultClass = (result: MatchRecord['result']) => {
-    if (result === 'win') return styles.resultWin
-    if (result === 'loss') return styles.resultLoss
-    return styles.resultDraw
-  }
-
-  const resultLabel = (result: MatchRecord['result']) => {
-    if (result === 'win') return 'Vitória'
-    if (result === 'loss') return 'Derrota'
-    return 'Empate'
-  }
-
   return (
     <ProtectedRoute>
       <div className={styles.page}>
@@ -181,13 +128,17 @@ export function ProfilePage() {
           <p className={styles.loading}>Carregando perfil…</p>
         ) : player ? (
           <>
-            <div className={styles.header}>
-              <PlayerAvatar avatarUrl={player.avatarUrl} name={player.name} size={96} />
-              <div className={styles.headerInfo}>
+            <PlayerOverview
+              player={player}
+              nameSlot={
                 <div className={styles.nameRow}>
                   {isEditingName ? (
                     <>
+                      <label htmlFor="edit-name" className={styles.srOnly}>
+                        Nome no portal
+                      </label>
                       <input
+                        id="edit-name"
                         className={styles.editInput}
                         type="text"
                         value={editedName}
@@ -200,7 +151,10 @@ export function ProfilePage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => { setIsEditingName(false); setEditedName(player.name) }}
+                          onClick={() => {
+                            setIsEditingName(false)
+                            setEditedName(player.name)
+                          }}
                         >
                           Cancelar
                         </Button>
@@ -210,39 +164,16 @@ export function ProfilePage() {
                     <>
                       <h1 className={styles.playerName}>{player.name}</h1>
                       <Button variant="ghost" size="sm" onClick={() => setIsEditingName(true)}>
-                        Editar Nome
+                        Editar nome
                       </Button>
                     </>
                   )}
                 </div>
-                <div className={styles.levelRow}>
-                  <LevelBadge level={player.level} size="lg" />
-                  <div className={styles.levelInfo}>
-                    <p className={styles.levelLabel}>Nível {player.level}</p>
-                    <p className={styles.eloLabel}>ELO: {player.elo}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+              }
+            />
 
-            <div className={styles.statsSection}>
-              <h2 className={styles.sectionTitle}>Estatísticas</h2>
-              <div className={styles.statsGrid}>
-                {[
-                  { label: 'Partidas', value: player.totalMatches },
-                  { label: 'Vitórias', value: player.wins },
-                  { label: 'Win %', value: `${player.winPercentage.toFixed(1)}%` },
-                  { label: 'K/D Ratio', value: player.kdRatio.toFixed(2) },
-                  { label: 'HS %', value: `${player.hsPercentage.toFixed(1)}%` },
-                ].map(({ label, value }) => (
-                  <div key={label} className={styles.statCard}>
-                    <p className={styles.statLabel}>{label}</p>
-                    <p className={styles.statValue}>{value}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
+            <h2 className={styles.accountTitle}>Conta</h2>
+            <div className={styles.account}>
             <div className={styles.steamSection}>
               {player.steamId ? (
                 <>
@@ -320,70 +251,6 @@ export function ProfilePage() {
               </Button>
             </div>
 
-            {eloHistory.length > 0 && (
-              <div className={styles.matchSection}>
-                <h2 className={styles.sectionTitle}>Evolução ELO</h2>
-                <EloChart data={eloHistory} />
-              </div>
-            )}
-
-            <div className={styles.matchSection}>
-              <h2 className={styles.sectionTitle}>Histórico de Partidas</h2>
-              {matches.length > 0 ? (
-                <>
-                  <div className={styles.tableWrapper}>
-                    <table className={styles.matchTable}>
-                      <thead>
-                        <tr>
-                          <th>Data</th>
-                          <th>Mapa</th>
-                          <th>Resultado</th>
-                          <th className={styles.right}>Kills</th>
-                          <th className={styles.right}>Deaths</th>
-                          <th className={styles.right}>K/D</th>
-                          <th className={styles.right}>HS %</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {matches.map((match) => (
-                          <tr
-                            key={match.id}
-                            onClick={() => navigate(`/matches/${match.id}`)}
-                            style={{ cursor: 'pointer' }}
-                          >
-                            <td>{new Date(match.date).toLocaleDateString()}</td>
-                            <td>{match.map}</td>
-                            <td className={resultClass(match.result)}>{resultLabel(match.result)}</td>
-                            <td className={styles.right}>{match.kills}</td>
-                            <td className={styles.right}>{match.deaths}</td>
-                            <td className={styles.right}>{match.kdRatio.toFixed(2)}</td>
-                            <td className={styles.right}>{match.hsPercentage.toFixed(1)}%</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className={styles.pagination}>
-                    <button
-                      className={styles.pageBtn}
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1 || isMatchesLoading}
-                    >
-                      ‹
-                    </button>
-                    <span className={styles.pageLabel}>Página {currentPage}</span>
-                    <button
-                      className={styles.pageBtn}
-                      onClick={() => setCurrentPage((p) => p + 1)}
-                      disabled={currentPage >= matchesTotalPages || isMatchesLoading}
-                    >
-                      ›
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p className={styles.steamId}>Nenhuma partida encontrada.</p>
-              )}
             </div>
           </>
         ) : (

@@ -52,6 +52,7 @@ export function RankingTable({
               <th>Jogador</th>
               <th className={styles.center}>Nível</th>
               <th className={styles.right}>ELO</th>
+              <th className={`${styles.right} ${styles.hideOnMobile}`}>Partidas</th>
               <th className={`${styles.right} ${styles.hideOnMobile}`}>K/D</th>
               <th className={`${styles.right} ${styles.hideOnMobile}`}>Win %</th>
             </tr>
@@ -77,6 +78,7 @@ export function RankingTable({
                     <LevelBadge level={player.level} size="sm" />
                   </td>
                   <td className={styles.right}>{player.elo}</td>
+                  <td className={`${styles.right} ${styles.hideOnMobile}`}>{player.totalMatches}</td>
                   <td className={`${styles.right} ${styles.hideOnMobile}`}>
                     {player.kdRatio.toFixed(2)}
                   </td>
