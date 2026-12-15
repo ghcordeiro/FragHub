@@ -10,6 +10,8 @@ export type UserRow = {
   elo_rating: number;
   google_id: string | null;
   steam_id: string | null;
+  /** 1 = jogador sombra (criado pelo webhook, nunca entrou no portal); ver shadowUserService. */
+  shadow?: number | boolean;
   /** UIDs do TeamSpeak separados por vírgula (ver teamspeakUids). */
   teamspeak_uid: string | null;
   banned_at: Date | string | null;
@@ -63,6 +65,7 @@ export async function insertUser(
     role: string;
     google_id?: string | null;
     steam_id?: string | null;
+    shadow?: boolean;
   },
 ): Promise<number> {
   const [insertId] = await trx('users').insert({
@@ -72,6 +75,7 @@ export async function insertUser(
     role: row.role,
     google_id: row.google_id ?? null,
     steam_id: row.steam_id ?? null,
+    ...(row.shadow ? { shadow: 1 } : {}),
   });
   return Number(insertId);
 }

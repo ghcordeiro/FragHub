@@ -9,6 +9,7 @@ import {
   verifySteamOpenIdAssertion,
 } from '../services/steamOpenIdService';
 import { applySteamProfile, fetchSteamProfile } from '../services/steamProfileService';
+import { absorbShadowUser, isAbsorbableShadow } from '../services/shadowUserService';
 import {
   newSteamLinkNonce,
   signSteamLinkState,
@@ -107,12 +108,16 @@ router.get('/steam/callback', async (req: Request, res: Response, next: NextFunc
       if (!me) {
         throw Object.assign(new Error('user_missing'), { code: 'USER_MISSING' });
       }
-      const owner = await findUserBySteamId(trx, steamId);
-      if (owner && owner.id !== userId) {
-        throw Object.assign(new Error('steam_taken'), { code: 'STEAM_TAKEN' });
-      }
       if (me.steam_id && me.steam_id !== steamId) {
         throw Object.assign(new Error('already_linked'), { code: 'ALREADY_LINKED' });
+      }
+      const owner = await findUserBySteamId(trx, steamId);
+      if (owner && owner.id !== userId) {
+        // Sombra (jogou sem conta e nunca entrou): quem prova ser dono da Steam fica com o histórico dele.
+        if (!isAbsorbableShadow(owner)) {
+          throw Object.assign(new Error('steam_taken'), { code: 'STEAM_TAKEN' });
+        }
+        await absorbShadowUser(trx, owner, me);
       }
       await updateUserSteamId(trx, userId, steamId);
       await applySteamProfile(trx, userId, steamProfile);

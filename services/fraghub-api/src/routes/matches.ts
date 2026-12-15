@@ -9,6 +9,7 @@ import { notifyMatchComplete } from '../services/discordNotifyService';
 import { updateElo } from '../services/eloUpdateStub';
 import { parseMatchWebhook, withLiveStats } from '../services/matchWebhookPayloads';
 import { persistWebhookMatch } from '../services/matchWebhookService';
+import { refreshShadowProfiles } from '../services/shadowUserService';
 import { verifyAccessToken } from '../services/tokenService';
 import { isDuplicateKeyError } from '../utils/dbErrors';
 import * as eloService from '../services/eloService';
@@ -284,6 +285,10 @@ router.post(
         matchId,
         statsInserted: normalized.players.length,
       });
+      void refreshShadowProfiles(
+        db,
+        normalized.players.map((p) => p.steamId64),
+      );
       try {
         updateElo(matchId);
       } catch (e) {

@@ -87,7 +87,13 @@ seção "Webhook do portal" do [README do game-night](../deploy/game-night/READM
 - `map_result` grava a partida (`matches` + `stats`) e roda o ELO. O MatchZy 0.9.x manda esse evento sem jogadores;
   as estatísticas vêm do último `round_end` do mesmo mapa (se a API reiniciar no meio do mapa, a partida é gravada
   sem jogadores e sem ELO). Jogador é casado com usuário do portal pelo SteamID64 (`users.steam_id`, conta Steam
-  vinculada); quem não tem conta entra nas estatísticas sem `user_id` e fica fora do ELO.
+  vinculada). Quem não tem conta vira **jogador sombra** (`users.shadow = 1`, email `steam_<id>@steam.local`, senha
+  aleatória, nome do jogo e depois nome/foto da Steam): entra no ELO e no ranking. Banido continua sem `user_id`.
+- Sombra que entra pelo **login Steam** cai na mesma conta (busca por `steam_id`) e deixa de ser sombra. Quem tem conta
+  por email/Google e **vincula** a Steam de um sombra absorve ele: stats, `elo_history`, fila, bans e o ELO passam
+  para a conta; o sombra não é apagado (fica sem `steam_id`, email `steam_<id>+mesclado<id>@steam.local` e marcado
+  como banido com o motivo "Conta sombra mesclada na conta #N", fora das listagens). Steam de quem já entrou no
+  portal continua dando `steam_taken`.
 - `series_end` limpa o ao vivo e devolve o time ao canal do lobby no TeamSpeak.
 - O resto (`player_death`, `bomb_*`, `going_live`...) é aceito e ignorado. O rate limit do webhook é 600/min.
 - Só há eventos com partida rodando: depois de todos darem `.ready` (ou admin `.start`/`matchzy_loadmatch`). No
