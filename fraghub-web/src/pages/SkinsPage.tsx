@@ -28,10 +28,12 @@ function toPaintNumber(paint: number | string): number {
   return Number.isFinite(n) ? n : 0
 }
 
+const APPLY_HINT = 'No jogo, digite !wp no chat para aplicar.'
+
 export function SkinsPage() {
   const { user } = useSession()
   const [tab, setTab] = useState<TabId>('weapons')
-  const [team, setTeam] = useState<2 | 3>(3)
+  const [team, setTeam] = useState<2 | 3 | 'both'>('both')
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -103,6 +105,7 @@ export function SkinsPage() {
   }, [glovePaintKey, paintsForGlove])
 
   const agentsForTeam = useMemo(
+    // Agente é por lado: com "Ambos" a lista fica vazia até escolher TR ou CT.
     () => agentRows.filter((a) => a.team === team && a.model !== 'null'),
     [agentRows, team],
   )
@@ -225,7 +228,7 @@ export function SkinsPage() {
         nametag: nametag.trim() === '' ? undefined : nametag.trim(),
       })
       await refreshLoadout()
-      setInfo('Arma atualizada. No jogo, use !wp ou reentre no servidor para atualizar.')
+      setInfo(`Arma atualizada. ${APPLY_HINT}`)
     } catch (e) {
       const ae = e as ApiError
       setError(ae.error || 'Falha ao salvar arma.')
@@ -253,7 +256,7 @@ export function SkinsPage() {
         stattrak: 0,
       })
       await refreshLoadout()
-      setInfo('Luvas atualizadas.')
+      setInfo(`Luvas atualizadas. ${APPLY_HINT}`)
     } catch (e) {
       const ae = e as ApiError
       setError(ae.error || 'Falha ao salvar luvas.')
@@ -263,6 +266,10 @@ export function SkinsPage() {
   }
 
   const handleSaveAgent = async () => {
+    if (team === 'both') {
+      setError('Agente é por lado: escolha TR ou CT.')
+      return
+    }
     if (!agentModel) {
       setError('Selecione um agente.')
       return
@@ -277,7 +284,7 @@ export function SkinsPage() {
         index: agentModel,
       })
       await refreshLoadout()
-      setInfo('Agente atualizado.')
+      setInfo(`Agente atualizado. ${APPLY_HINT}`)
     } catch (e) {
       const ae = e as ApiError
       setError(ae.error || 'Falha ao salvar agente.')
@@ -287,6 +294,10 @@ export function SkinsPage() {
   }
 
   const handleResetAgent = async () => {
+    if (team === 'both') {
+      setError('Agente é por lado: escolha TR ou CT.')
+      return
+    }
     setSaving(true)
     setError(null)
     setInfo(null)
@@ -321,7 +332,7 @@ export function SkinsPage() {
         index: Number.parseInt(musicId, 10),
       })
       await refreshLoadout()
-      setInfo('Música MVP atualizada.')
+      setInfo(`Música MVP atualizada. ${APPLY_HINT}`)
     } catch (e) {
       const ae = e as ApiError
       setError(ae.error || 'Falha ao salvar música.')
@@ -337,8 +348,11 @@ export function SkinsPage() {
       <div className={styles.page}>
         <h1 className={styles.title}>Skins</h1>
         <p className={styles.sub}>
-          Escolha suas skins para o lado <strong>TR</strong> ou <strong>CT</strong>. Elas valem em
-          todos os servidores do FragHub.
+          Escolha suas skins para <strong>ambos os lados</strong>, só <strong>TR</strong> ou só{' '}
+          <strong>CT</strong>. Elas valem em todos os servidores do FragHub.
+        </p>
+        <p className={styles.hint}>
+          Depois de salvar, digite <code>!wp</code> no chat do jogo para aplicar.
         </p>
 
         {!steamLinked && (
@@ -394,6 +408,13 @@ export function SkinsPage() {
               <div className={styles.row}>
                 <span>Lado</span>
                 <div className={styles.teamToggle}>
+                  <button
+                    type="button"
+                    className={`${styles.tab}${team === 'both' ? ` ${styles.tabActive}` : ''}`}
+                    onClick={() => setTeam('both')}
+                  >
+                    Ambos
+                  </button>
                   <button
                     type="button"
                     className={`${styles.tab}${team === 2 ? ` ${styles.tabActive}` : ''}`}
@@ -559,6 +580,9 @@ export function SkinsPage() {
 
             {tab === 'agents' && (
               <div className={styles.panel}>
+                {team === 'both' && (
+                  <p className={styles.hint}>Agente é por lado: escolha TR ou CT acima.</p>
+                )}
                 <div className={styles.row}>
                   <label htmlFor="agent">Agente</label>
                   <select

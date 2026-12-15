@@ -39,7 +39,7 @@ const slotSchema = z
  * Payload JSON nativo FragHub para atualização de loadout WeaponPaints.
  * Semântica espelha `servermix-cs2/website/htdocs/pages/update.php`:
  * `type`:
- * - `weapon` — linha base de `wp_player_skins`; também usa `knifeName` opcional só em combinações legadas quando `knifes` é enviado (use `knifes` para persistir só faca primeiro).
+ * - `weapon` — linha base de `wp_player_skins`; se o defindex for de faca no catálogo (`weapon_knife_*`, `weapon_bayonet`), grava também o modelo em `wp_player_knife`.
  * - `knifes` — persiste nome da faca em `wp_player_knife`, depois faz upsert na skin da linha atual.
  * - `gloves` — `wp_player_gloves` + entrada placeholder em `wp_player_skins` com stickers default.
  * - `agents` — `wp_player_agents`; `index` é o modelo do agente; `index: 'default'` remove o lado.
@@ -50,7 +50,8 @@ const slotSchema = z
 export const skinsLoadoutPatchSchema = z.object({
   /** Ausente comporta‑se como `weapon`. */
   type: skinsItemTypeSchema.optional(),
-  team: weaponTeamSchema,
+  /** `'both'` grava nos dois lados (2 e 3) de uma vez; agentes são sempre por lado. */
+  team: z.union([weaponTeamSchema, z.literal('both')]),
   index: z.union([
     z.literal('default'),
     z.coerce.number().int().min(0).max(65535),

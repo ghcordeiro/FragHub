@@ -94,6 +94,20 @@ beforeAll(async () => {
         image: '',
         paint_name: 'AK-47 | Case Hardened',
       },
+      {
+        weapon_defindex: 515,
+        weapon_name: 'weapon_knife_butterfly',
+        paint: 619,
+        image: '',
+        paint_name: '★ Butterfly Knife | Doppler',
+      },
+      {
+        weapon_defindex: 500,
+        weapon_name: 'weapon_bayonet',
+        paint: 409,
+        image: '',
+        paint_name: '★ Bayonet | Tiger Tooth',
+      },
     ]),
   );
 });
@@ -176,6 +190,69 @@ describe('loadout', () => {
       steamid: STEAM_A,
       agent_t: 'tm_professional/tm_professional_varf5',
     });
+  });
+
+  it('skin de faca salva como weapon grava também o modelo da faca daquele lado', async () => {
+    const res = await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({ type: 'weapon', team: 3, index: 515, paint: 619 });
+    expect(res.status).toBe(200);
+    expect(ctx.skins.wp_player_knife).toEqual([
+      { steamid: STEAM_A, weapon_team: 3, knife: 'weapon_knife_butterfly' },
+    ]);
+    expect(ctx.skins.wp_player_skins![0]).toMatchObject({
+      weapon_team: 3,
+      weapon_defindex: 515,
+      weapon_paint_id: 619,
+    });
+
+    await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({ type: 'weapon', team: 3, index: 500, paint: 409 });
+    expect(ctx.skins.wp_player_knife).toEqual([
+      { steamid: STEAM_A, weapon_team: 3, knife: 'weapon_bayonet' },
+    ]);
+  });
+
+  it('arma comum não mexe na faca', async () => {
+    await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({ type: 'weapon', team: 2, index: 7, paint: 44 });
+    expect(ctx.skins.wp_player_knife ?? []).toEqual([]);
+  });
+
+  it('team both grava arma, faca e luva nos dois lados', async () => {
+    for (const body of [
+      { type: 'weapon', team: 'both', index: 515, paint: 619 },
+      { type: 'gloves', team: 'both', index: 5032, paint: 10053 },
+    ]) {
+      const res = await request(app)
+        .patch('/api/skins/loadout')
+        .set('Authorization', WITH_STEAM)
+        .send(body);
+      expect(res.status).toBe(200);
+    }
+    const sides = (rows: Row[] | undefined) => rows!.map((r) => r.weapon_team).sort();
+    expect(sides(ctx.skins.wp_player_knife)).toEqual([2, 3]);
+    expect(sides(ctx.skins.wp_player_gloves)).toEqual([2, 3]);
+    expect(sides(ctx.skins.wp_player_skins!.filter((r) => r.weapon_defindex === 515))).toEqual([
+      2, 3,
+    ]);
+    expect(sides(ctx.skins.wp_player_skins!.filter((r) => r.weapon_defindex === 5032))).toEqual([
+      2, 3,
+    ]);
+  });
+
+  it('agente não aceita team both', async () => {
+    const res = await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({ type: 'agents', team: 'both', index: 'tm_professional/tm_professional_varf5' });
+    expect(res.status).toBe(400);
+    expect(ctx.skins).toEqual({});
   });
 
   it.each([
