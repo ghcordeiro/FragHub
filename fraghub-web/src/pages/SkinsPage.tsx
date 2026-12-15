@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ProtectedRoute } from '@/components/ProtectedRoute'
+import { plural } from '@/components/stats'
 import { Button } from '@/components/ui/Button'
 import { ErrorAlert } from '@/components/ui/ErrorAlert'
 import { useSession } from '@/hooks/useSession'
@@ -68,7 +69,7 @@ function WeaponCard(props: { slot: Slot; addons: Addons | null; onClick: () => v
         keychain && addons.keychains.find((a) => Number(a.id) === keychain.id),
       ].filter((a) => !!a)
     : []
-  const extras = stickers.length > 0 ? `, ${stickers.length} sticker(s)` : ''
+  const extras = stickers.length > 0 ? `, ${plural(stickers.length, 'sticker', 'stickers')}` : ''
   return (
     <li>
       <button

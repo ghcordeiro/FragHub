@@ -4,7 +4,7 @@ import { EloChart } from './EloChart'
 import { LevelBadge } from './LevelBadge'
 import { PlayerAvatar } from './PlayerAvatar'
 import { tierOf } from './levels'
-import { RESULT, fmt, mapName, shortDate, signed } from './stats'
+import { RESULT, fmt, mapName, plural, shortDate, signed } from './stats'
 import { LoadingSpinner } from './ui'
 import { useFetch } from '@/hooks/useFetch'
 import { playerService } from '@/services/playerService'
@@ -101,7 +101,7 @@ function StatStrip({ s }: { s: PlayerStats }) {
     { label: 'ADR', value: fmt(s.adr, 1), sub: 'dano por rodada' },
     { label: 'HS%', value: `${fmt(s.hsPercent, 1)}%`, sub: `${s.headshots} headshots` },
     { label: 'Vitórias', value: `${fmt(s.winRate, 1)}%`, sub: `${s.wins}V ${s.losses}D${s.draws ? ` ${s.draws}E` : ''}` },
-    { label: 'Partidas', value: String(s.matchesPlayed), sub: `${s.rounds} rodadas` },
+    { label: 'Partidas', value: String(s.matchesPlayed), sub: plural(s.rounds, 'rodada', 'rodadas') },
   ]
   return (
     <dl className={styles.strip}>

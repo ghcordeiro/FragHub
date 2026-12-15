@@ -54,7 +54,7 @@ export function EloChart({ data }: EloChartProps) {
         </div>
       </div>
       <figcaption className={styles.caption}>
-        Últimas {data.length} partidas: de {first} para {last} ({signed(net)})
+        {data.length === 1 ? 'Última partida' : `Últimas ${data.length} partidas`}: de {first} para {last} ({signed(net)})
       </figcaption>
     </figure>
   )

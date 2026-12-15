@@ -1,9 +1,10 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EloChart } from '@/components/EloChart'
 import { LevelBadge } from '@/components/LevelBadge'
 import { tierOf } from '@/components/levels'
-import { fmt, mapName, signed } from '@/components/stats'
+import { fmt, mapName, plural, signed } from '@/components/stats'
 import { MatchDetailPage } from '@/pages/MatchDetailPage'
 import { PublicProfilePage } from '@/pages/PublicProfilePage'
 import { leaderboardService } from '@/services/leaderboardService'
@@ -238,6 +239,23 @@ describe('nível e formatação', () => {
     expect(signed(null)).toBe('—')
     expect(fmt(null, 1)).toBe('—')
     expect(fmt(88.44, 1)).toBe('88,4')
+  })
+
+  it('contagem no singular só para 1', () => {
+    expect(plural(0, 'rodada', 'rodadas')).toBe('0 rodadas')
+    expect(plural(1, 'rodada', 'rodadas')).toBe('1 rodada')
+    expect(plural(1500, 'jogador', 'jogadores')).toBe('1.500 jogadores')
+  })
+
+  it('gráfico de ELO: "Última partida" com 1, "Últimas N partidas" com mais, aviso sem nenhuma', () => {
+    const entry = (matchId: number, eloAfter: number, change: number) =>
+      ({ matchId, eloAfter, change, result: change > 0 ? 'win' : 'loss', timestamp: '' }) as const
+    const { rerender } = render(<EloChart data={[entry(1, 1016, 16)]} />)
+    expect(screen.getByText('Última partida: de 1000 para 1016 (+16)')).toBeInTheDocument()
+    rerender(<EloChart data={[entry(1, 1016, 16), entry(2, 1001, -15), entry(3, 1020, 19)]} />)
+    expect(screen.getByText('Últimas 3 partidas: de 1000 para 1020 (+20)')).toBeInTheDocument()
+    rerender(<EloChart data={[]} />)
+    expect(screen.getByText(/O gráfico aparece depois da primeira partida/)).toBeInTheDocument()
   })
 
   it('ranking calcula win % pelas partidas jogadas', async () => {

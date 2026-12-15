@@ -4,6 +4,10 @@ import type { MatchResult } from '@/types/player'
 export const fmt = (v: number | null | undefined, digits = 0) =>
   v == null ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
+/** Número com a palavra no singular ou no plural: 1 rodada, 2 rodadas (0 vai no plural). */
+export const plural = (n: number, singular: string, plural: string) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? singular : plural}`
+
 export const signed = (v: number | null | undefined) =>
   v == null ? '—' : v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : '0'
 
