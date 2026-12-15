@@ -1,4 +1,6 @@
 import type { Knex } from 'knex';
+import logger from '../logger';
+import { readSkinCatalogFile } from './skinsCatalogService';
 import type { SkinsLoadoutPatchBody } from '../skins/domain';
 import {
   DEFAULT_KEYCHAIN_SLOT,
@@ -40,6 +42,33 @@ function wearOrDefault(value: number | undefined): number {
   return value !== undefined && Number.isFinite(value) ? value : 0.000001;
 }
 
+let knifeNamesByDefindex: Promise<Map<number, string>> | undefined;
+
+/** defindex -> `weapon_knife_*`/`weapon_bayonet`, lido uma vez do `skins_en.json` do catálogo. */
+function knifeNames(): Promise<Map<number, string>> {
+  knifeNamesByDefindex ??= readSkinCatalogFile('skins_en.json')
+    .then((rows) => {
+      const m = new Map<number, string>();
+      for (const r of rows as Array<{ weapon_defindex?: unknown; weapon_name?: unknown }>) {
+        const name = r.weapon_name;
+        if (
+          typeof r.weapon_defindex === 'number' &&
+          typeof name === 'string' &&
+          (name.startsWith('weapon_knife') || name === 'weapon_bayonet')
+        ) {
+          m.set(r.weapon_defindex, name);
+        }
+      }
+      return m;
+    })
+    .catch((e: unknown) => {
+      logger.warn('[SKINS] skins_en.json indisponível; modelo da faca não será gravado', e);
+      knifeNamesByDefindex = undefined;
+      return new Map<number, string>();
+    });
+  return knifeNamesByDefindex;
+}
+
 /** Espelha ramos de `update.php` no site ServerMix. */
 export async function applySkinsLoadoutPatch(
   trx: Knex,
@@ -47,7 +76,16 @@ export async function applySkinsLoadoutPatch(
   raw: SkinsLoadoutPatchBody,
 ): Promise<void> {
   const type: SkinsItemType = raw.type ?? 'weapon';
-  const team = raw.team as WeaponTeam;
+  if (raw.team === 'both') {
+    // Agente tem modelo próprio de cada lado (TR/CT): não existe "ambos".
+    if (type === 'agents') {
+      throw Object.assign(new Error('agent_team_required'), { code: 'BAD_REQUEST' });
+    }
+    await applySkinsLoadoutPatch(trx, steamId, { ...raw, team: 2 });
+    await applySkinsLoadoutPatch(trx, steamId, { ...raw, team: 3 });
+    return;
+  }
+  const team: WeaponTeam = raw.team;
 
   if (type === 'gloves') {
     const paintVal = raw.paint;
@@ -182,8 +220,12 @@ export async function applySkinsLoadoutPatch(
     return;
   }
 
-  if (raw.knifeName) {
-    await upsertKnife(trx, steamId, team, raw.knifeName);
+  // Skin de faca sem o modelo em wp_player_knife fica com a faca padrão no jogo.
+  const knifeName =
+    raw.knifeName ??
+    (typeof raw.index === 'number' ? (await knifeNames()).get(raw.index) : undefined);
+  if (knifeName) {
+    await upsertKnife(trx, steamId, team, knifeName);
   }
   await upsertSkinRowLegacy(trx, steamId, team, raw, false);
 }

@@ -57,7 +57,8 @@ export type WeaponPaintsLoadout = {
 /** Corpo JSON aceite por `PATCH /api/skins/loadout`. */
 export type SkinsLoadoutPatchPayload = {
   type?: 'weapon' | 'knifes' | 'gloves' | 'agents' | 'mvp'
-  team: 2 | 3
+  /** `'both'` grava nos dois lados; agentes só aceitam 2 ou 3. */
+  team: 2 | 3 | 'both'
   /** defindex da arma/luva, modelo do agente (`tm_x/tm_x_var1`) ou `'default'`. */
   index: number | string
   paint?: number | string

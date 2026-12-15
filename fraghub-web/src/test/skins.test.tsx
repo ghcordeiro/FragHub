@@ -48,14 +48,24 @@ const renderPage = () =>
   )
 
 describe('SkinsPage', () => {
-  it('mostra o catálogo e salva a arma escolhida no lado CT', async () => {
+  it('salva a arma nos dois lados por padrão e pede !wp no jogo', async () => {
     renderPage()
     expect(await screen.findByText('AK-47 | Case Hardened')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Salvar arma' }))
     expect(svc.patchLoadout).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'weapon', team: 'both', index: 7, paint: 44 })
+    )
+    expect(await screen.findByText(/Arma atualizada.*!wp/)).toBeInTheDocument()
+  })
+
+  it('salva só no lado CT quando escolhido', async () => {
+    renderPage()
+    expect(await screen.findByText('AK-47 | Case Hardened')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'CT' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar arma' }))
+    expect(svc.patchLoadout).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'weapon', team: 3, index: 7, paint: 44 })
     )
-    expect(await screen.findByText(/Arma atualizada/)).toBeInTheDocument()
   })
 
   it('avisa quando a Steam não está vinculada', async () => {
