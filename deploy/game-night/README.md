@@ -191,7 +191,7 @@ arquivo no volume `cs2` + RCON. Com a VM desligada, a tela diz "Ligue o servidor
 
 | Plugin | Arquivo | O que o `pre.sh` faz a cada boot | Aplicar depois de salvar |
 |---|---|---|---|
-| `matchzy` | `cfg/MatchZy/config_override.cfg` | copia a versão do repositório, **exceto** se existir `config_override.cfg.portal` (o agente cria ao salvar): aí mantém a do portal | `exec MatchZy/config_override.cfg` |
+| `matchzy` | `cfg/MatchZy/config_override.cfg` | copia a versão do repositório, **exceto** se existir `config_override.cfg.portal` (o agente cria ao salvar): aí mantém a do portal. Nos dois casos garante a linha `exec MatchZy/fraghub_webhook.cfg` no fim (ver "Webhook do portal") | `exec MatchZy/config_override.cfg` |
 | `cs2-simpleadmin` | `configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json` | impõe só `DatabaseConfig`, `EnableMetrics=false` e `EnableUpdateCheck=false`; o resto fica | `css_plugins reload "CS2-SimpleAdmin (RELEASE)"` |
 | `weaponpaints` | `configs/plugins/WeaponPaints/WeaponPaints.json` | impõe só as chaves `Database*`; o resto fica | `css_plugins reload WeaponPaints` |
 
@@ -210,6 +210,28 @@ no RCON local só os comandos da allowlist (a mesma da API: `status`, `mp_*` de 
 `changelevel`, `exec <x>.cfg`...; sem `;`, sem caracteres de controle, sem `rcon_password`/`sv_password`), e
 `POST /reiniciar` manda `quit` pelo RCON: o servidor fecha e o `restart: unless-stopped` sobe o container `cs2` de
 novo. O agente não tem o socket do Docker. Fluxo completo: [`docs/noite-de-jogo.md`](../../docs/noite-de-jogo.md).
+
+## Webhook do portal (partidas e ao vivo)
+
+O MatchZy manda os eventos da partida para a API do portal (`POST /api/matches/webhook`): o portal mostra a partida
+ao vivo e grava partida, estatísticas e ELO no fim de cada mapa. Fluxo da API em
+[`docs/noite-de-jogo.md`](../../docs/noite-de-jogo.md), seção "Partidas e ao vivo".
+
+- **`.env`:** `FRAGHUB_WEBHOOK_URL` (no lab, `https://<host do portal>/api/matches/webhook`, pela internet via
+  Cloudflare Tunnel) e `FRAGHUB_WEBHOOK_SECRET` (o `WEBHOOK_SECRET` da API; no lab, Infisical `/fraghub/portal`).
+  Vazios = webhook desligado.
+- **`pre.sh`, a cada boot:** grava `cfg/MatchZy/fraghub_webhook.cfg` (modo 600) com `matchzy_remote_log_url`,
+  `matchzy_remote_log_header_key "x-fraghub-secret"` e `matchzy_remote_log_header_value`, e garante
+  `exec MatchZy/fraghub_webhook.cfg` no fim do `config_override.cfg`. O segredo não vai ao Git nem aparece no
+  Plugin Config (o arquivo não está na lista do agente). Se alguém apagar a linha do `exec` pelo portal, o próximo
+  boot recoloca; até lá as cvars já carregadas continuam valendo.
+- **Ligar sem reiniciar (servidor no ar):** o `pre.sh` só roda no boot. Com o servidor no ar, grave o
+  `fraghub_webhook.cfg` no volume (o agente monta o volume em `/cs2`) e aplique por RCON
+  `exec MatchZy/fraghub_webhook.cfg`: o MatchZy lê `matchzy_remote_log_url` a cada evento. Reiniciar o container
+  `cs2` também serve, mas só com ninguém jogando.
+- **Conferir:** `docker logs fraghub-cs2 | grep SendEventAsync` mostra `Sent round_end to ... (200)`; na API,
+  `kubectl -n fraghub logs deploy/fraghub-api | grep WEBHOOK`.
+- O MatchZy só manda eventos com partida rodando (todos `.ready` ou admin `.start`); aquecimento não gera nada.
 
 ## Skins (banco central no lab)
 

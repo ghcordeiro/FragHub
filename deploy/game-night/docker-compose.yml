@@ -57,6 +57,9 @@ services:
       FRAGHUB_SKINS_DB_HOST: ${FRAGHUB_SKINS_DB_HOST:-}
       FRAGHUB_SKINS_DB_PORT: ${FRAGHUB_SKINS_DB_PORT:-3306}
       FRAGHUB_ADMIN_DB_PASSWORD: ${FRAGHUB_ADMIN_DB_PASSWORD:?rode ./gerar-env.sh}
+      # Webhook do MatchZy para o portal (partidas, estatísticas, ELO, ao vivo). Vazios = desligado.
+      FRAGHUB_WEBHOOK_URL: ${FRAGHUB_WEBHOOK_URL:-}
+      FRAGHUB_WEBHOOK_SECRET: ${FRAGHUB_WEBHOOK_SECRET:-}
     volumes:
       - cs2:/home/steam/cs2-dedicated
       - ${FRAGHUB_DEMOS_DIR:-./demos}:/home/steam/cs2-dedicated/game/csgo/demos

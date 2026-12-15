@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LiveState } from './liveStateService';
 
 export type WebhookSource = 'matchzy' | 'get5';
 
@@ -38,6 +39,7 @@ const playerStats = z
     deaths: z.coerce.number().default(0),
     assists: z.coerce.number().default(0),
     headshots: z.coerce.number().optional(),
+    headshot_kills: z.coerce.number().optional(),
     mvp: z.coerce.number().optional(),
     mvps: z.coerce.number().optional(),
     score: z.coerce.number().default(0),
@@ -54,7 +56,8 @@ const playerRowArray = z.object({
 
 const teamBlockArray = z.object({
   score: z.coerce.number().int().nonnegative(),
-  players: z.array(playerRowArray).min(1),
+  // MatchZy 0.9.x manda map_result com players vazio (ver withLiveStats).
+  players: z.array(playerRowArray),
 });
 
 const mapResultCore = z.object({
@@ -64,11 +67,8 @@ const mapResultCore = z.object({
   map_name: z.string().min(1).optional(),
   team1: teamBlockArray,
   team2: teamBlockArray,
-  winner: z
-    .object({
-      team: z.enum(['team1', 'team2']),
-    })
-    .optional(),
+  // MatchZy: team "none" = empate ou mapa encerrado por admin; aí vale o placar.
+  winner: z.object({ team: z.string() }).optional(),
 });
 
 const flexiblePlayers = z.union([
@@ -196,7 +196,7 @@ function normalizePlayer(
   team: 'team1' | 'team2',
 ): NormalizedMatchPlayer {
   const st = row.stats;
-  const headshots = Math.trunc(st.headshots ?? 0);
+  const headshots = Math.trunc(st.headshots ?? st.headshot_kills ?? 0);
   const mvps = Math.trunc(st.mvps ?? st.mvp ?? 0);
   const ping = st.ping_avg ?? st.ping;
   return {
@@ -231,8 +231,9 @@ export function parseMatchWebhook(body: unknown): NormalizedMatch {
   const game: 'cs2' | 'csgo' = get5Style ? 'csgo' : 'cs2';
   const team1PlayersNorm = b.team1.players.map((p) => normalizePlayer(p, 'team1'));
   const team2PlayersNorm = b.team2.players.map((p) => normalizePlayer(p, 'team2'));
+  const wt = b.winner?.team;
   const winner: 'team1' | 'team2' | 'draw' =
-    b.winner?.team ?? winnerFromScores(b.team1.score, b.team2.score);
+    wt === 'team1' || wt === 'team2' ? wt : winnerFromScores(b.team1.score, b.team2.score);
   const map = b.map_name?.trim() || 'unknown';
   const externalMatchId = `${String(b.matchid)}-${String(b.map_number)}`;
 
@@ -248,5 +249,44 @@ export function parseMatchWebhook(body: unknown): NormalizedMatch {
     serverIp: null,
     playedAt: new Date(),
     players: [...team1PlayersNorm, ...team2PlayersNorm],
+  };
+}
+
+/**
+ * MatchZy 0.9.x manda map_result com team*.players vazio; as estatísticas acumuladas do mapa só vêm no round_end.
+ * Preenche os jogadores com o último round_end da mesma partida e mapa (estado ao vivo).
+ * shortcut: se o map_result chegar antes do round_end da última rodada, as estatísticas ficam sem essa rodada; se a
+ * API reiniciar no meio do mapa, a partida é gravada sem jogadores. Trocar por leitura do banco do MatchZy se incomodar.
+ */
+export function withLiveStats(
+  body: Record<string, unknown>,
+  live: LiveState | null,
+): Record<string, unknown> {
+  const t1 = body.team1 as { players?: unknown } | undefined;
+  const t2 = body.team2 as { players?: unknown } | undefined;
+  const empty = (p: unknown) => Array.isArray(p) && p.length === 0;
+  if (!live || !t1 || !t2 || !empty(t1.players) || !empty(t2.players)) return body;
+  if (live.matchId !== Number(body.matchid) || live.mapNumber !== Number(body.map_number)) {
+    return body;
+  }
+  const rows = (team: LiveState['team1']) =>
+    team.players
+      .filter((p) => /^\d{17}$/.test(p.steamId))
+      .map((p) => ({
+        steamid: p.steamId,
+        ...(p.name ? { name: p.name } : {}),
+        stats: {
+          kills: p.kills,
+          deaths: p.deaths,
+          assists: p.assists,
+          headshot_kills: p.headshots,
+          mvp: p.mvp,
+          score: p.score,
+        },
+      }));
+  return {
+    ...body,
+    team1: { ...t1, players: rows(live.team1) },
+    team2: { ...t2, players: rows(live.team2) },
   };
 }

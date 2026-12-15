@@ -171,19 +171,31 @@ load_libs() {
   local css="${g}/game/csgo/addons/counterstrikesharp" mz="${g}/game/csgo/cfg/MatchZy/config_override.cfg"
   local sa="${css}/configs/plugins/CS2-SimpleAdmin/CS2-SimpleAdmin.json" wp="${css}/configs/plugins/WeaponPaints/WeaponPaints.json"
   local roda=(env STEAMAPPDIR="$g" FRAGHUB_LOCK="$lock" FRAGHUB_CFG="${W}/cfg" FRAGHUB_ADMIN_DB_PASSWORD=Senha123
-    FRAGHUB_PROFILES=skins FRAGHUB_SKINS_DB_PASSWORD=Skins123 FRAGHUB_SKINS_DB_HOST=10.0.0.193 bash "${REPO}/deploy/game-night/pre.sh")
+    FRAGHUB_PROFILES=skins FRAGHUB_SKINS_DB_PASSWORD=Skins123 FRAGHUB_SKINS_DB_HOST=10.0.0.193
+    FRAGHUB_WEBHOOK_URL=https://portal.example/api/matches/webhook FRAGHUB_WEBHOOK_SECRET=abc123def
+    bash "${REPO}/deploy/game-night/pre.sh")
+  local wh="${g}/game/csgo/cfg/MatchZy/fraghub_webhook.cfg"
   run "${roda[@]}"
   [ "$status" -eq 0 ]
-  [ "$(cat "$mz")" = "repo" ]
+  [ "$(head -n1 "$mz")" = "repo" ]
+  [ "$(grep -c '^exec MatchZy/fraghub_webhook.cfg$' "$mz")" = "1" ]
+  grep -qx 'matchzy_remote_log_url "https://portal.example/api/matches/webhook"' "$wh"
+  grep -qx 'matchzy_remote_log_header_key "x-fraghub-secret"' "$wh"
+  grep -qx 'matchzy_remote_log_header_value "abc123def"' "$wh"
+  [ "$(stat -c %a "$wh" 2>/dev/null || stat -f %Lp "$wh")" = "600" ]
   [ "$(jq -r '.DatabaseHost + ":" + (.DatabasePort|tostring) + " " + .DatabasePassword + " " + .MenuType' "$wp")" = "10.0.0.193:3306 Skins123 selectable" ]
 
-  # Edições do portal: MatchZy com .portal, SimpleAdmin e WeaponPaints com chaves trocadas (até a senha).
+  # Edições do portal: MatchZy com .portal (sem a linha do webhook), SimpleAdmin e WeaponPaints com chaves trocadas.
   echo portal >"$mz" && touch "${mz}.portal"
   jq '.Timezone = "UTC" | .DatabaseConfig.DatabasePassword = "x" | .EnableMetrics = true' "$sa" >"${W}/t" && mv "${W}/t" "$sa"
   jq '.MenuType = "dynamic" | .DatabaseHost = "mariadb"' "$wp" >"${W}/t" && mv "${W}/t" "$wp"
   run "${roda[@]}"
   [ "$status" -eq 0 ]
-  [ "$(cat "$mz")" = "portal" ]
+  [ "$(head -n1 "$mz")" = "portal" ]
+  [ "$(grep -c '^exec MatchZy/fraghub_webhook.cfg$' "$mz")" = "1" ]
+  # Boot de novo não duplica a linha.
+  run "${roda[@]}"
+  [ "$(grep -c '^exec MatchZy/fraghub_webhook.cfg$' "$mz")" = "1" ]
   [ "$(jq -r '.Timezone + " " + .DatabaseConfig.DatabasePassword + " " + (.EnableMetrics|tostring)' "$sa")" = "UTC Senha123 false" ]
   [ "$(jq -r '.MenuType + " " + .DatabaseHost' "$wp")" = "dynamic 10.0.0.193" ]
 
@@ -347,4 +359,23 @@ base_env() {
   export FRAGHUB_GSLT="ABCDEF0123456789ABCDEF0123456789" FRAGHUB_SERVER_PASSWORD="amigos42" FRAGHUB_WEBHOOK_SECRET="segredo-do-webhook-bem-comprido-123"
   run fraghub_mask_secrets "gslt=${FRAGHUB_GSLT} pw=${FRAGHUB_SERVER_PASSWORD} wh=${FRAGHUB_WEBHOOK_SECRET}"
   [ "$output" = "gslt=<redacted> pw=<redacted> wh=<redacted>" ]
+}
+
+@test "pre.sh: webhook sem segredo zera a URL; segredo com aspas é recusado" {
+  local g="${W}/srv" pkgs="${W}/pkgs" lock="${W}/game-night.lock"
+  mkdir -p "${g}/game/csgo" "$pkgs" "${W}/cfg/MatchZy"
+  printf 'Game_LowViolence csgo_lv\n' >"${g}/game/csgo/gameinfo.gi"
+  echo repo >"${W}/cfg/MatchZy/config_override.cfg"
+  mkdir -p "${W}/css/addons/counterstrikesharp/configs"
+  echo '{}' >"${W}/css/addons/counterstrikesharp/configs/core.example.json"
+  (cd "${W}/css" && zip -qr "${pkgs}/css.zip" .)
+  printf 'counterstrikesharp 1 base %s file://%s/css.zip\n' "$(sha256sum "${pkgs}/css.zip" | cut -d' ' -f1)" "$pkgs" >"$lock"
+  local wh="${g}/game/csgo/cfg/MatchZy/fraghub_webhook.cfg"
+  local base=(env STEAMAPPDIR="$g" FRAGHUB_LOCK="$lock" FRAGHUB_CFG="${W}/cfg" FRAGHUB_ADMIN_DB_PASSWORD=Senha123)
+  run "${base[@]}" bash "${REPO}/deploy/game-night/pre.sh"
+  [ "$status" -eq 0 ]
+  grep -qx 'matchzy_remote_log_url ""' "$wh"
+  ! grep -q header_value "$wh"
+  run "${base[@]}" FRAGHUB_WEBHOOK_URL=https://x/api FRAGHUB_WEBHOOK_SECRET='a"; quit' bash "${REPO}/deploy/game-night/pre.sh"
+  [ "$status" -ne 0 ]
 }
