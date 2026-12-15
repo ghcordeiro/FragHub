@@ -83,7 +83,9 @@ export function SkinsPage() {
     for (const r of gloveRows) {
       if (r.weapon_defindex === 0) continue
       if (!m.has(r.weapon_defindex)) {
-        const label = r.paint_name.split('|').pop()?.trim() || `Modelo ${r.weapon_defindex}`
+        // "★ Hand Wraps | Spruce DDPAT": o modelo é o que vem antes do "|".
+        const label =
+          r.paint_name.split('|')[0]?.replace('★', '').trim() || `Modelo ${r.weapon_defindex}`
         m.set(r.weapon_defindex, label)
       }
     }
@@ -333,10 +335,10 @@ export function SkinsPage() {
   return (
     <ProtectedRoute>
       <div className={styles.page}>
-        <h1 className={styles.title}>CS2 WeaponPaints</h1>
+        <h1 className={styles.title}>Skins</h1>
         <p className={styles.sub}>
-          Escolha as skins do lado <strong>T (2)</strong> ou <strong>CT (3)</strong>. Requer servidor
-          com plugin WeaponPaints e base <code>wp_*</code> aplicada pelo instalador FragHub.
+          Escolha suas skins para o lado <strong>TR</strong> ou <strong>CT</strong>. Elas valem em
+          todos os servidores do FragHub.
         </p>
 
         {!steamLinked && (
@@ -397,14 +399,14 @@ export function SkinsPage() {
                     className={`${styles.tab}${team === 2 ? ` ${styles.tabActive}` : ''}`}
                     onClick={() => setTeam(2)}
                   >
-                    T (2)
+                    TR
                   </button>
                   <button
                     type="button"
                     className={`${styles.tab}${team === 3 ? ` ${styles.tabActive}` : ''}`}
                     onClick={() => setTeam(3)}
                   >
-                    CT (3)
+                    CT
                   </button>
                 </div>
               </div>
@@ -547,11 +549,6 @@ export function SkinsPage() {
                     )
                   })}
                 </div>
-                <p className={styles.hint}>
-                  Para remover luvas de um lado, a API também aceita{' '}
-                  <code>{`paint: 'ct'`}</code>/<code>{`paint: 't'`}</code> — UI simples foca em escolher
-                  skin.
-                </p>
                 <div className={styles.actions}>
                   <Button variant="primary" size="md" disabled={saving} onClick={handleSaveGloves}>
                     {saving ? 'Salvando…' : 'Salvar luvas'}
@@ -615,9 +612,8 @@ export function SkinsPage() {
 
             {loadout && (
               <p className={styles.loadout}>
-                Loadout atual: {loadout.skins.length} linhas em <code>wp_player_skins</code>,{' '}
-                {loadout.gloves.length} luva(s), {loadout.agents.length} agente(s), {loadout.music.length}{' '}
-                música(s).
+                Salvo: {loadout.skins.length} skin(s) de arma, {loadout.gloves.length} luva(s),{' '}
+                {loadout.agents.length} agente(s), {loadout.music.length} música(s).
               </p>
             )}
           </>

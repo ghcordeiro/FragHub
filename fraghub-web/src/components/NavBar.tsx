@@ -73,7 +73,7 @@ export function NavBar() {
                 title={user.name}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
-                {user.avatarUrl && <PlayerAvatar avatarUrl={user.avatarUrl} name={user.name} size={20} />}
+                {user.avatarUrl && <PlayerAvatar avatarUrl={user.avatarUrl} name={user.name} size={24} />}
                 {user.name.length > 18 ? `${user.name.slice(0, 16)}…` : user.name}
               </NavLink>
               {user.role === 'admin' && (
