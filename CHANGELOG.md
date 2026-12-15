@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Admin > Servers is real in the lab: with `GAME_NIGHT_POWER_URL` it lists only the game-night CS2 with its
+  real state from `fraghub-power` (off, starting, online, stopping; players, map and uptime), Start/Stop go
+  through the power (same path as TeamSpeak and the game night page), Restart sends `quit` over RCON through
+  the VM agent (compose restarts the container) and the RCON console runs through the power and the agent
+  (allowlist checked in the API and again in the agent). Buttons follow the state, Stop/Restart ask for
+  confirmation, and the page polls every 5 s while the server starts or stops. Without the power, CS:GO only
+  shows up when `RCON_PASSWORD_CSGO` is set.
+
 - Game night page in the portal (`/noite`): server state (off, starting, online with N players),
   copyable `connect` (password only for logged-in users) and Start/Stop buttons for the new
   `organizer` role (set by an admin in Admin > Players). The API proxies `/api/game-night/*` to the
@@ -24,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/desenho-instalador-windows.md`: design proposal for a Windows installer (not implemented).
 
 ### Fixed
+- `POST /api/admin/servers/:id/rcon` was shadowed by `/servers/:id/:action` and always answered 400.
 - Portal crashed after login (`user.name` undefined in the nav bar): the API now also returns
   `name` and `steamId` in the user object.
 

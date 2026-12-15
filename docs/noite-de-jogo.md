@@ -27,6 +27,7 @@ Depois de ligar, o jogo leva de 2 a 5 minutos para aceitar conexões (mais, se a
 Portal ──> fraghub-api ──(Bearer)──> fraghub-power (lab, namespace fraghub) ──> API da OCI (START/SOFTSTOP)
 TeamSpeak <──(WebQuery: lista, move, mensagem)── fraghub-power ──(A2S UDP 27015)──> VM do CS2
 Admin → Plugin Config ──> fraghub-api ──> fraghub-power ──(TCP 8090, rede privada, Bearer)──> agente da VM ──> arquivo + RCON
+Admin → Servidores ──> fraghub-api ──> fraghub-power ──> OCI (ligar/desligar) | agente da VM (RCON, reiniciar)
 WeaponPaints da VM ──(TCP 3306, rede privada)──> fraghub-mariadb do lab (banco fraghub_skins) <── fraghub-api (/api/skins)
 ```
 
@@ -41,6 +42,21 @@ WeaponPaints da VM ──(TCP 3306, rede privada)──> fraghub-mariadb do lab 
   "Ligue o servidor para editar"; ligando: 503). Na VM, o `agente.mjs` tem a lista fixa de arquivos (MatchZy,
   CS2-SimpleAdmin, WeaponPaints), esconde as chaves de banco e aplica pelo RCON. Detalhes e o que o `pre.sh` regrava:
   [`deploy/game-night/README.md`](../deploy/game-night/README.md#plugin-config-pelo-portal).
+- **Servidores** (Admin → Servidores): com `GAME_NIGHT_POWER_URL`, a lista tem só o CS2 da VM, com o estado real do
+  `fraghub-power` (desligado, ligando, online, desligando), jogadores/máximo e mapa pelo A2S e uptime desde o
+  `ligadoEm` do power (sem coluna quando nada está ligado). Os botões seguem o estado: desligado só **Ligar**; ligando
+  só **Desligar**; online **Reiniciar** e **Desligar**, os dois com diálogo de confirmação. Enquanto liga ou desliga, a
+  página consulta a cada 5 s (30 s parada).
+  - **Ligar/Desligar:** `POST /ligar` e `/desligar` do power, o mesmo caminho do TeamSpeak e da página Noite de jogo
+    (teto do dia, aviso no Telegram, `quem` = `portal:<nome>`), e auditoria `server_start`/`server_stop`.
+  - **Reiniciar:** `POST /reiniciar` do power → `POST /reiniciar` do agente, que manda `quit` pelo RCON; o
+    `restart: unless-stopped` do compose sobe o container `cs2` de novo (1 a 3 min, com o update da Valve se houver).
+    Sem socket do Docker no agente (seria root na VM). Só com a VM `RUNNING` (senão 409).
+  - **Console RCON:** a API valida com a allowlist (`config/rconAllowlist.ts`) e repassa ao `POST /rcon` do power
+    (só forma e tamanho) → `POST /rcon` do agente, que confere de novo a mesma allowlist e executa no RCON local
+    (`127.0.0.1:27015`). VM desligada: 409 e o console fica desabilitado com aviso. Auditoria `rcon_command`.
+  - Sem `GAME_NIGHT_POWER_URL` (instalador avulso), a página continua como antes (systemd/RCON locais, ainda simulados
+    no código) e o CS:GO só aparece com `RCON_PASSWORD_CSGO` definido.
 - **Skins** num banco só (`fraghub_skins` no MariaDB do lab): o jogador escolhe no portal e toda VM de jogo lê o
   mesmo banco. Ver [`deploy/game-night/README.md`](../deploy/game-night/README.md#skins-banco-central-no-lab).
 

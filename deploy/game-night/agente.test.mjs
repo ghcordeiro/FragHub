@@ -5,7 +5,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { PLUGINS, createServer, doPortal, paraPortal, rcon, rconLer, rconPacote } from './agente.mjs';
+import { PLUGINS, comandoPermitido, createServer, doPortal, paraPortal, rcon, rconLer, rconPacote } from './agente.mjs';
 
 const SA = PLUGINS['cs2-simpleadmin'];
 const TOKEN = 'x'.repeat(40);
@@ -172,3 +172,54 @@ test('HTTP: plugin sem arquivo dá 404 (WeaponPaints sem o perfil skins)', () =>
   comServidor(async ({ chamar }) => {
     assert.equal((await chamar('/config/weaponpaints')).status, 404);
   }));
+
+test('rcon: "quit" conta como feito quando o servidor fecha a conexão sem responder', async () => {
+  const srv = net.createServer((s) => {
+    let buf = Buffer.alloc(0);
+    s.on('data', (d) => {
+      let ps;
+      [ps, buf] = rconLer(Buffer.concat([buf, d]));
+      for (const p of ps) {
+        if (p.tipo === 3) s.write(rconPacote(p.id, 2, ''));
+        else s.destroy();
+      }
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const porta = srv.address().port;
+  try {
+    assert.equal(await rcon({ host: '127.0.0.1', porta, senha: 'rc', cmd: 'quit' }), '');
+    await assert.rejects(rcon({ host: '127.0.0.1', porta, senha: 'rc', cmd: 'status' }), /fechou|RCON/);
+  } finally {
+    srv.close();
+  }
+});
+
+test('comandoPermitido: a allowlist da API, sem encadear nem trocar senha', () => {
+  for (const c of ['status', 'mp_maxrounds 30', 'say oi galera', 'changelevel de_inferno', 'exec gamemode_competitive.cfg'])
+    assert.equal(comandoPermitido(c), true, c);
+  for (const c of ['quit', 'restart', 'status; quit', 'say a\nquit', 'rcon_password x', 'sv_password x', 'exec ../x.cfg', 'x'.repeat(300), 1])
+    assert.equal(comandoPermitido(c), false, String(c));
+});
+
+test('HTTP: /rcon só com a allowlist; /reiniciar manda quit; RCON fora do ar dá 503', async () => {
+  const vistos = [];
+  let fora = false;
+  await comServidor(
+    async ({ chamar }) => {
+      const post = (p, corpo) => chamar(p, { method: 'POST', body: JSON.stringify(corpo) });
+      assert.deepEqual(await post('/rcon', { comando: 'status' }), { status: 200, json: { saida: 'saída de status' } });
+      assert.equal((await post('/rcon', { comando: 'quit' })).status, 400);
+      assert.equal((await post('/rcon', { comando: 'status; quit' })).status, 400);
+      assert.deepEqual(await post('/reiniciar', { comando: 'status' }), { status: 200, json: { reiniciando: true } });
+      fora = true;
+      assert.equal((await post('/rcon', { comando: 'status' })).status, 503);
+      assert.deepEqual(vistos, ['status', 'quit']);
+    },
+    async (cmd) => {
+      if (fora) throw new Error('RCON: connect ECONNREFUSED');
+      vistos.push(cmd);
+      return `saída de ${cmd}`;
+    },
+  );
+});
