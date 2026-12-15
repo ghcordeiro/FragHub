@@ -17,6 +17,7 @@ import {
   splitName,
   WEAPON_GROUPS,
   weaponSlot,
+  type Addons,
   type Catalog,
   type Side,
   type Slot,
@@ -55,22 +56,40 @@ function GearSlot(props: {
   )
 }
 
-function WeaponCard({ slot, onClick }: { slot: Slot; onClick: () => void }) {
+function WeaponCard(props: { slot: Slot; addons: Addons | null; onClick: () => void }) {
+  const { slot, addons } = props
   const skin = slot.custom && slot.entry ? splitName(slot.entry.paint_name)[1] : 'Padrão'
+  const stickers = slot.row?.stickers ?? []
+  const keychain = slot.row?.keychain ?? null
+  // Miniaturas dos stickers e do chaveiro aplicados, quando o catálogo deles já chegou.
+  const thumbs = addons
+    ? [
+        ...stickers.map((s) => addons.stickers.find((a) => Number(a.id) === s.id)),
+        keychain && addons.keychains.find((a) => Number(a.id) === keychain.id),
+      ].filter((a) => !!a)
+    : []
+  const extras = stickers.length > 0 ? `, ${stickers.length} sticker(s)` : ''
   return (
     <li>
       <button
         type="button"
         className={styles.weapon}
         data-custom={slot.custom || undefined}
-        onClick={onClick}
-        aria-label={`${slot.name}: ${skin}. Trocar skin`}
+        onClick={props.onClick}
+        aria-label={`${slot.name}: ${skin}${extras}${keychain ? ', chaveiro' : ''}. Trocar skin`}
       >
         <span className={styles.weaponThumb}>
           {slot.entry?.image && <img src={slot.entry.image} alt="" loading="lazy" />}
         </span>
         <span className={styles.weaponName}>{slot.name}</span>
         <span className={styles.weaponSkin}>{skin}</span>
+        {thumbs.length > 0 && (
+          <span className={styles.weaponAddons} aria-hidden="true">
+            {thumbs.map((a, i) => (
+              <img key={i} src={a.image} alt="" title={a.name} loading="lazy" />
+            ))}
+          </span>
+        )}
       </button>
     </li>
   )
@@ -104,6 +123,7 @@ export function SkinsPage() {
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [picker, setPicker] = useState<PickerTarget | null>(null)
+  const [addons, setAddons] = useState<Addons | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -120,6 +140,10 @@ export function SkinsPage() {
         setLoadout(lo)
       })
       .catch((e: unknown) => alive && setError(loadError(e)))
+    // Stickers (~12 mil) e chaveiros chegam depois, sem segurar a tela.
+    Promise.all([skinsService.getStickersEn(), skinsService.getKeychainsEn()])
+      .then(([stickers, keychains]) => alive && setAddons({ stickers, keychains }))
+      .catch(() => alive && setAddons({ stickers: [], keychains: [] }))
     return () => {
       alive = false
     }
@@ -253,6 +277,7 @@ export function SkinsPage() {
                         <WeaponCard
                           key={def}
                           slot={slot}
+                          addons={addons}
                           onClick={() => setPicker({ kind: 'weapon', title: slot.name, slot })}
                         />
                       )
@@ -269,6 +294,7 @@ export function SkinsPage() {
             target={picker}
             side={side}
             catalog={catalog}
+            addons={addons}
             currentKey={
               picker.kind === 'agent'
                 ? (agent?.model ?? 'default')

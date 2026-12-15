@@ -11,8 +11,11 @@ import {
   knifeModels,
   musicName,
   paintKey,
+  putSticker,
+  searchAddons,
   SIDE_LABEL,
   splitName,
+  type Addons,
   type Catalog,
   type Finish,
   type PickerKind,
@@ -29,6 +32,8 @@ type Props = {
   target: PickerTarget
   side: Side
   catalog: Catalog
+  /** Stickers e chaveiros; null enquanto carrega. */
+  addons: Addons | null
   /** Valor atual do agente/música do lado (modelo ou id), para marcar a escolha. */
   currentKey: string | null
   onClose: () => void
@@ -37,7 +42,10 @@ type Props = {
 
 const DEFAULT_AGENT = 'default'
 
-export function SkinPicker({ target, side, catalog, currentKey, onClose, onSaved }: Props) {
+/** "Sticker | Crown (Foil)" -> "Crown (Foil)". */
+const addonName = (name: string) => splitName(name)[1] || name
+
+export function SkinPicker({ target, side, catalog, addons, currentKey, onClose, onSaved }: Props) {
   const { kind, slot } = target
   const ref = useRef<HTMLDialogElement>(null)
   const ids = useId()
@@ -61,6 +69,8 @@ export function SkinPicker({ target, side, catalog, currentKey, onClose, onSaved
   const [both, setBoth] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [addonSlot, setAddonSlot] = useState<number | 'keychain'>(0)
+  const [addonQuery, setAddonQuery] = useState('')
 
   useEffect(() => {
     const d = ref.current
@@ -115,6 +125,41 @@ export function SkinPicker({ target, side, catalog, currentKey, onClose, onSaved
   const chosen = options.find((o) => o.key === selected) ?? null
   const hasFinish = kind === 'weapon' || kind === 'knife' || kind === 'gloves'
   const hasTag = kind === 'weapon' || kind === 'knife'
+
+  const addonById = useMemo(() => {
+    const m = new Map<string, Addons['stickers'][number]>()
+    addons?.stickers.forEach((a) => m.set(`s${a.id}`, a))
+    addons?.keychains.forEach((a) => m.set(`k${a.id}`, a))
+    return m
+  }, [addons])
+  const onKeychain = addonSlot === 'keychain'
+  const addonResults = addons
+    ? searchAddons(onKeychain ? addons.keychains : addons.stickers, addonQuery)
+    : []
+  const currentSticker = onKeychain ? null : finish.stickers.find((s) => s.slot === addonSlot)
+  const keychainAddon = finish.keychain ? addonById.get(`k${finish.keychain}`) : undefined
+  const currentAddon = onKeychain
+    ? keychainAddon
+    : currentSticker && addonById.get(`s${currentSticker.id}`)
+  const pickAddon = (id: number) =>
+    setFinish(
+      addonSlot === 'keychain'
+        ? { ...finish, keychain: id }
+        : {
+            ...finish,
+            stickers: putSticker(finish.stickers, {
+              slot: addonSlot,
+              id,
+              wear: currentSticker?.wear ?? 0,
+            }),
+          }
+    )
+  const removeAddon = () =>
+    setFinish(
+      addonSlot === 'keychain'
+        ? { ...finish, keychain: null }
+        : { ...finish, stickers: finish.stickers.filter((s) => s.slot !== addonSlot) }
+    )
 
   const save = async () => {
     if (!chosen) return
@@ -272,6 +317,129 @@ export function SkinPicker({ target, side, catalog, currentKey, onClose, onSaved
                 </>
               )}
             </div>
+          </details>
+        )}
+
+        {kind === 'weapon' && (
+          <details className={styles.finish}>
+            <summary>
+              Stickers e chaveiro ({finish.stickers.length + (finish.keychain ? 1 : 0)})
+            </summary>
+            {!addons ? (
+              <p className={styles.note}>Carregando o catálogo de stickers…</p>
+            ) : (
+              <div className={styles.addons}>
+                <div className={styles.addonSlots} role="group" aria-label="Slots da arma">
+                  {[0, 1, 2, 3, 4].map((i) => {
+                    const st = finish.stickers.find((s) => s.slot === i)
+                    const a = st && addonById.get(`s${st.id}`)
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        className={styles.addonSlot}
+                        aria-pressed={addonSlot === i}
+                        aria-label={`Sticker ${i + 1}: ${a ? addonName(a.name) : st ? `id ${st.id}` : 'vazio'}`}
+                        onClick={() => setAddonSlot(i)}
+                      >
+                        {a?.image ? (
+                          <img src={a.image} alt="" />
+                        ) : (
+                          <span aria-hidden="true">+</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    className={styles.addonSlot}
+                    data-keychain
+                    aria-pressed={onKeychain}
+                    aria-label={`Chaveiro: ${keychainAddon ? addonName(keychainAddon.name) : finish.keychain ? `id ${finish.keychain}` : 'vazio'}`}
+                    onClick={() => setAddonSlot('keychain')}
+                  >
+                    {keychainAddon?.image ? (
+                      <img src={keychainAddon.image} alt="" />
+                    ) : (
+                      <span aria-hidden="true">Chaveiro</span>
+                    )}
+                  </button>
+                </div>
+
+                {(currentSticker || (onKeychain && finish.keychain)) && (
+                  <div className={styles.addonCurrent}>
+                    <span className={styles.addonCurrentName}>
+                      {currentAddon ? addonName(currentAddon.name) : 'Item fora do catálogo'}
+                    </span>
+                    {currentSticker && (
+                      <label className={styles.field}>
+                        <span>Desgaste {(currentSticker.wear ?? 0).toFixed(2)}</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.05}
+                          value={currentSticker.wear ?? 0}
+                          onChange={(e) =>
+                            setFinish({
+                              ...finish,
+                              stickers: putSticker(finish.stickers, {
+                                ...currentSticker,
+                                wear: Number(e.target.value),
+                              }),
+                            })
+                          }
+                        />
+                      </label>
+                    )}
+                    <Button variant="ghost" size="sm" onClick={removeAddon}>
+                      Remover
+                    </Button>
+                  </div>
+                )}
+
+                <label className={styles.field}>
+                  <span>
+                    {onKeychain
+                      ? 'Buscar chaveiro'
+                      : `Buscar sticker para o slot ${Number(addonSlot) + 1}`}
+                  </span>
+                  <input
+                    type="search"
+                    value={addonQuery}
+                    onChange={(e) => setAddonQuery(e.target.value)}
+                    placeholder={onKeychain ? 'Nome do chaveiro' : 'Time, jogador, campeonato…'}
+                  />
+                </label>
+                {addonResults.length === 0 ? (
+                  <p className={styles.note}>Nada encontrado.</p>
+                ) : (
+                  <ul
+                    className={styles.addonGrid}
+                    aria-label={onKeychain ? 'Chaveiros' : 'Stickers'}
+                  >
+                    {addonResults.map((a) => (
+                      <li key={a.id}>
+                        <button
+                          type="button"
+                          className={styles.addonOption}
+                          aria-pressed={
+                            onKeychain
+                              ? finish.keychain === Number(a.id)
+                              : currentSticker?.id === Number(a.id)
+                          }
+                          title={a.name}
+                          onClick={() => pickAddon(Number(a.id))}
+                        >
+                          <img src={a.image} alt="" loading="lazy" />
+                          <span>{addonName(a.name)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
           </details>
         )}
 

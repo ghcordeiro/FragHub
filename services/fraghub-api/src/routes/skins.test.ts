@@ -110,6 +110,17 @@ beforeAll(async () => {
       },
     ]),
   );
+  await writeFile(
+    path.join(ctx.catalogDir, 'stickers_en.json'),
+    JSON.stringify([
+      { id: '1', name: 'Sticker | Shooter', image: '' },
+      { id: '4521', name: 'Sticker | Outro', image: '' },
+    ]),
+  );
+  await writeFile(
+    path.join(ctx.catalogDir, 'keychains_en.json'),
+    JSON.stringify([{ id: '12', name: "Charm | Lil' Ava", image: '' }]),
+  );
 });
 
 beforeEach(() => {
@@ -246,6 +257,67 @@ describe('loadout', () => {
     ]);
   });
 
+  it('stickers e chaveiro gravam no formato do WeaponPaints e voltam lidos no loadout', async () => {
+    const res = await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({
+        team: 'both',
+        index: 7,
+        paint: 44,
+        stickers: [
+          { slot: 0, id: 1 },
+          { slot: 3, id: 4521, wear: 0.4 },
+        ],
+        keychain: { id: 12 },
+      });
+    expect(res.status).toBe(200);
+    for (const team of [2, 3]) {
+      expect(ctx.skins.wp_player_skins!.find((r) => r.weapon_team === team)).toMatchObject({
+        weapon_sticker_0: '1;0;0;0;0;0;0',
+        weapon_sticker_1: '0;0;0;0;0;0;0',
+        weapon_sticker_3: '4521;0;0;0;0.4;0;0',
+        weapon_sticker_4: '0;0;0;0;0;0;0',
+        weapon_keychain: '12;0;0;0;0',
+      });
+    }
+    expect(res.body.skins[0].stickers).toEqual([
+      { slot: 0, id: 1, wear: 0 },
+      { slot: 3, id: 4521, wear: 0.4 },
+    ]);
+    expect(res.body.skins[0].keychain).toEqual({ id: 12 });
+
+    // Sem stickers no corpo mantém os gravados; [] e null tiram.
+    await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({ team: 2, index: 7, paint: 180 });
+    const t2 = () => ctx.skins.wp_player_skins!.find((r) => r.weapon_team === 2)!;
+    expect(t2()).toMatchObject({ weapon_paint_id: 180, weapon_sticker_0: '1;0;0;0;0;0;0' });
+    await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send({ team: 2, index: 7, paint: 180, stickers: [], keychain: null });
+    expect(t2()).toMatchObject({
+      weapon_sticker_0: '0;0;0;0;0;0;0',
+      weapon_keychain: '0;0;0;0;0',
+    });
+  });
+
+  it.each([
+    ['sticker fora do catálogo', { team: 2, index: 7, paint: 44, stickers: [{ slot: 0, id: 99 }] }],
+    ['chaveiro fora do catálogo', { team: 2, index: 7, paint: 44, keychain: { id: 99 } }],
+    ['sticker em faca', { team: 2, index: 515, paint: 619, stickers: [{ slot: 0, id: 1 }] }],
+    ['chaveiro em luva', { type: 'gloves', team: 2, index: 5032, paint: 1, keychain: { id: 12 } }],
+  ])('PATCH recusa %s com 400', async (_name, body) => {
+    const res = await request(app)
+      .patch('/api/skins/loadout')
+      .set('Authorization', WITH_STEAM)
+      .send(body);
+    expect(res.status).toBe(400);
+    expect(ctx.skins.wp_player_skins ?? []).toEqual([]);
+  });
+
   it('agente não aceita team both', async () => {
     const res = await request(app)
       .patch('/api/skins/loadout')
@@ -264,8 +336,8 @@ describe('loadout', () => {
       { type: 'agents', team: 2, index: "x'; DROP TABLE users;--" },
     ],
     [
-      'sticker fora do formato',
-      { team: 2, index: 7, paint: 44, stickers: ['a', 'b', 'c', 'd', 'e'] },
+      'sticker em slot fora de 0..4',
+      { team: 2, index: 7, paint: 44, stickers: [{ slot: 5, id: 1 }] },
     ],
     ['faca sem prefixo weapon_', { type: 'knifes', team: 2, index: 507, knifeName: 'karambit' }],
   ])('PATCH rejeita %s com 422', async (_name, body) => {
@@ -291,7 +363,7 @@ describe('loadout', () => {
 describe('catálogo', () => {
   it('lista e serve os JSON do diretório configurado', async () => {
     const idx = await request(app).get('/api/skins/catalog/index');
-    expect(idx.body.files).toEqual(['skins_en.json']);
+    expect(idx.body.files).toEqual(['keychains_en.json', 'skins_en.json', 'stickers_en.json']);
     const file = await request(app).get('/api/skins/catalog/skins_en.json');
     expect(file.status).toBe(200);
     expect(file.body[0].paint).toBe(44);
