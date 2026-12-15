@@ -542,3 +542,9 @@
   color: var(--primary);
   text-decoration-color: currentColor;
 }
+
+.status-starting,
+.status-stopping {
+  background: var(--surface-container-high);
+  color: var(--warning);
+}

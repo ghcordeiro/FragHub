@@ -2,6 +2,19 @@ import { httpClient } from './http'
 
 // --- Dashboard ---
 
+export interface AdminServer {
+  id: string
+  name: string
+  status: 'online' | 'offline' | 'starting' | 'stopping'
+  players_connected: number
+  uptime: string | null
+  /** Servidor do lab (fraghub-power): ações e console seguem o estado real. */
+  remote?: boolean
+  vm?: string
+  max_players?: number | null
+  map?: string | null
+}
+
 export interface DashboardMetrics {
   total_players: number
   matches_today: number
@@ -56,20 +69,14 @@ export const adminService = {
   },
 
   // Servers
-  getServers(): Promise<{
-    data: Array<{
-      id: string
-      name: string
-      service: string
-      status: 'online' | 'offline'
-      players_connected: number
-      uptime: string
-    }>
-  }> {
+  getServers(): Promise<{ data: AdminServer[] }> {
     return httpClient.get('/admin/servers')
   },
 
-  controlServer(serverId: string, action: 'start' | 'stop' | 'restart'): Promise<unknown> {
+  controlServer(
+    serverId: string,
+    action: 'start' | 'stop' | 'restart',
+  ): Promise<{ data?: { server?: AdminServer } }> {
     return httpClient.post(`/admin/servers/${serverId}/${action}`)
   },
 

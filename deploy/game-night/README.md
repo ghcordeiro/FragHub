@@ -7,7 +7,7 @@ ligada só no domingo. Não depende do instalador do FragHub.
 | Arquivo | Para quê |
 |---|---|
 | `docker-compose.yml` | Servidor (`joedwards32/cs2:5.0.1`), MariaDB local (sem porta para fora da VM) e agente do Plugin Config |
-| `agente.mjs` | Lê e grava as configs dos plugins para o portal (via fraghub-power do lab) e aplica pelo RCON |
+| `agente.mjs` | Configs dos plugins, console RCON e reinício do CS2 para o portal (via fraghub-power do lab) |
 | `pre.sh` | Roda no container antes do CS2: instala os plugins do `versions.lock`, liga o Metamod e grava as configs |
 | `versions.lock` | Metamod, CounterStrikeSharp, MatchZy, CS2-SimpleAdmin (e WeaponPaints) com versão, URL e sha256 |
 | `mariadb-init.sh` | Entrypoint do MariaDB: cria/atualiza o banco e o usuário `fraghub_admin` a cada start |
@@ -202,6 +202,14 @@ arquivo no volume `cs2` + RCON. Com a VM desligada, a tela diz "Ligue o servidor
   (`docker exec fraghub-agente rm /cs2/game/csgo/cfg/MatchZy/config_override.cfg.portal`) e
   `docker compose restart cs2`.
 - **Logs:** `docker logs fraghub-agente` (uma linha JSON por gravação, sem o conteúdo).
+
+### Console RCON e reiniciar pelo portal
+
+A página **Admin → Servidores** usa o mesmo agente (mesma porta, mesmo token): `POST /rcon` com `{"comando"}` executa
+no RCON local só os comandos da allowlist (a mesma da API: `status`, `mp_*` de round, `say`, `kick`, `ban`,
+`changelevel`, `exec <x>.cfg`...; sem `;`, sem caracteres de controle, sem `rcon_password`/`sv_password`), e
+`POST /reiniciar` manda `quit` pelo RCON: o servidor fecha e o `restart: unless-stopped` sobe o container `cs2` de
+novo. O agente não tem o socket do Docker. Fluxo completo: [`docs/noite-de-jogo.md`](../../docs/noite-de-jogo.md).
 
 ## Skins (banco central no lab)
 

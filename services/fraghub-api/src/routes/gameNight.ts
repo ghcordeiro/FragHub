@@ -4,6 +4,7 @@ import { loadEnv } from '../config/env';
 import { db } from '../db';
 import logger from '../logger';
 import { authMiddleware, requireRole } from '../middleware/auth';
+import { power, PowerError, type PowerStatus } from '../services/gamePower';
 import { verifyAccessToken } from '../services/tokenService';
 
 /**
@@ -13,56 +14,6 @@ import { verifyAccessToken } from '../services/tokenService';
  */
 
 export const ORGANIZER_ROLES = ['admin', 'organizer'];
-
-interface PowerStatus {
-  estado: string;
-  jogadores: number;
-  maxJogadores: number | null;
-  mapa: string | null;
-  ip: string;
-  porta: number;
-  senha?: string;
-  ligadoPor: string | null;
-  ligadoEm: string | null;
-  usoHojeMin: number;
-  tetoMin: number;
-}
-
-class PowerError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
-async function power(path: string, method = 'GET', body?: unknown): Promise<PowerStatus> {
-  const env = loadEnv();
-  if (!env.GAME_NIGHT_POWER_URL || !env.GAME_NIGHT_POWER_TOKEN) {
-    throw new PowerError(503, 'Noite de jogo não configurada');
-  }
-  const res = await fetch(`${env.GAME_NIGHT_POWER_URL.replace(/\/+$/, '')}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${env.GAME_NIGHT_POWER_TOKEN}`,
-      'content-type': 'application/json',
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20000),
-  }).catch(() => {
-    throw new PowerError(502, 'Serviço de liga/desliga fora do ar');
-  });
-  const json = (await res.json().catch(() => ({}))) as PowerStatus & { erro?: string };
-  if (!res.ok) {
-    // 429 = teto do dia; o resto vira 502 (o problema é do serviço, não do pedido).
-    throw new PowerError(
-      res.status === 429 ? 429 : 502,
-      json.erro ?? `fraghub-power ${res.status}`,
-    );
-  }
-  return json;
-}
 
 /** Usuário do token, se houver um válido (mesmas checagens do authMiddleware). */
 async function optionalUser(req: Request): Promise<{ role: string } | null> {

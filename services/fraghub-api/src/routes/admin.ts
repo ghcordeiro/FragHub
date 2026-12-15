@@ -12,6 +12,7 @@ import { adminRateLimiter, rconRateLimiter } from '../middleware/rateLimits';
 import * as adminService from '../services/adminService';
 import * as serverService from '../services/serverService';
 import * as configService from '../services/configService';
+import { PowerError } from '../services/gamePower';
 import { captureIp } from '../middleware/adminAuth';
 import { clearUserSteamId, findUserById } from '../services/userService';
 import logger from '../logger';
@@ -295,48 +296,19 @@ router.get('/servers', requireAdmin(), async (req: Request, res: Response) => {
     const servers = await serverService.listServers(db);
     res.status(200).json({ data: servers });
   } catch (err) {
+    if (err instanceof PowerError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
     logger.error('[ADMIN] listServers failed:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
 /**
- * POST /api/admin/servers/:id/:action
- * Control server lifecycle (start, stop, restart)
- * URL params: id (cs2, csgo), action (start, stop, restart)
- */
-router.post('/servers/:id/:action', requireAdmin(), async (req: Request, res: Response) => {
-  try {
-    const server_id = req.params.id;
-    const action = req.params.action as 'start' | 'stop' | 'restart';
-
-    if (!['start', 'stop', 'restart'].includes(action)) {
-      res.status(400).json({ error: 'Invalid action' });
-      return;
-    }
-
-    const result = await serverService.controlServer(
-      db,
-      server_id,
-      action,
-      req.user!.id,
-      captureIp(req),
-    );
-
-    res.status(200).json({ data: result });
-  } catch (err: any) {
-    if (err.message === 'Invalid action' || err.message === 'Server not found') {
-      res.status(400).json({ error: err.message });
-      return;
-    }
-    logger.error('[ADMIN] controlServer failed:', err);
-    res.status(503).json({ error: 'Server control unavailable' });
-  }
-});
-
-/**
  * POST /api/admin/servers/:id/rcon
  * Execute a validated RCON command on a server
+ * Antes de /servers/:id/:action: senão "rcon" cai lá como ação e dá 400.
  * URL params: id (cs2, csgo)
  * Body: { command }
  * Rate limited: 20 req/min per admin
@@ -365,6 +337,10 @@ router.post(
 
       res.status(200).json({ data: result });
     } catch (err: any) {
+      if (err instanceof PowerError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
       if (err.message === 'Server not found') {
         res.status(404).json({ error: 'Server not found' });
         return;
@@ -378,6 +354,45 @@ router.post(
     }
   },
 );
+
+/**
+ * POST /api/admin/servers/:id/:action
+ * Control server lifecycle (start, stop, restart)
+ * URL params: id (cs2, csgo), action (start, stop, restart)
+ */
+router.post('/servers/:id/:action', requireAdmin(), async (req: Request, res: Response) => {
+  try {
+    const server_id = req.params.id;
+    const action = req.params.action as 'start' | 'stop' | 'restart';
+
+    if (!['start', 'stop', 'restart'].includes(action)) {
+      res.status(400).json({ error: 'Invalid action' });
+      return;
+    }
+
+    const result = await serverService.controlServer(
+      db,
+      server_id,
+      action,
+      req.user!.id,
+      captureIp(req),
+    );
+
+    res.status(200).json({ data: result });
+  } catch (err: any) {
+    // Erro do fraghub-power (lab): 409 VM desligada, 503 ligando, 429 teto do dia, 502 serviço fora.
+    if (err instanceof PowerError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    if (err.message === 'Invalid action' || err.message === 'Server not found') {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    logger.error('[ADMIN] controlServer failed:', err);
+    res.status(503).json({ error: 'Server control unavailable' });
+  }
+});
 
 /**
  * GET /api/admin/servers/:id/config

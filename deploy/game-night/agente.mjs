@@ -5,6 +5,8 @@
 // HTTP (Authorization: Bearer AGENT_TOKEN): GET /config/:plugin e PUT /config/:plugin ({"conteudo": "..."}).
 // GET /saude sem token. O cliente só escolhe o plugin; o caminho do arquivo vem da tabela PLUGINS abaixo.
 // Depois de gravar, aplica pelo RCON (127.0.0.1:27015/tcp, publicado só no loopback pelo compose).
+// Página Servidores do admin: POST /rcon ({"comando"}, só a allowlist RCON_OK) e POST /reiniciar (manda "quit" pelo
+// RCON; o restart: unless-stopped do compose sobe o container cs2 de novo, sem socket do Docker aqui).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -46,6 +48,28 @@ export const PLUGINS = {
 };
 
 const MAX = 256 * 1024;
+
+// Mesma allowlist da API (services/fraghub-api/src/config/rconAllowlist.ts), conferida de novo aqui na fronteira.
+const RCON_OK = [
+  /^status$/i,
+  /^(mp_roundtime|mp_freezetime|mp_maxrounds|mp_buytime) \d+$/i,
+  /^(sv_cheats|mp_restartgame) [01]$/i,
+  /^(say|say_team|ban|kick|unban) .+$/i,
+  /^banid \d+ .+$/i,
+  /^removeid \d+$/i,
+  /^exec [a-zA-Z0-9_]+\.cfg$/i,
+  /^(map|changelevel) [a-zA-Z0-9_]+$/i,
+];
+
+export function comandoPermitido(c) {
+  return (
+    typeof c === 'string' &&
+    c.length <= 256 &&
+    !/[\x00-\x1f;|&`$]/.test(c) &&
+    !/rcon_password|sv_password/i.test(c) &&
+    RCON_OK.some((r) => r.test(c))
+  );
+}
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -114,16 +138,22 @@ export function rcon({ host, porta, senha, cmd, timeoutMs = 5000 }) {
       s.destroy();
       err ? reject(err) : resolve(v);
     };
-    const t = setTimeout(() => fim(new Error('RCON sem resposta')), timeoutMs);
-    s.on('error', (e) => fim(new Error(`RCON: ${e.message}`)));
+    // "quit" derruba o servidor sem resposta: depois de enviado, conexão fechada ou silêncio contam como feito.
+    let enviado = false;
+    const ou = (msg) => fim(enviado && cmd === 'quit' ? null : new Error(msg), '');
+    const t = setTimeout(() => ou('RCON sem resposta'), timeoutMs);
+    s.on('error', (e) => ou(`RCON: ${e.message}`));
+    s.on('close', () => ou('RCON fechou a conexão'));
     s.on('connect', () => s.write(rconPacote(1, 3, senha)));
     s.on('data', (d) => {
       let pacotes;
       [pacotes, buf] = rconLer(Buffer.concat([buf, d]));
       for (const p of pacotes) {
         if (p.tipo === 2 && p.id === -1) return fim(new Error('RCON: senha recusada'));
-        if (p.tipo === 2 && p.id === 1) s.write(rconPacote(2, 2, cmd));
-        else if (p.tipo === 0 && p.id === 2) return fim(null, p.corpo.trim());
+        if (p.tipo === 2 && p.id === 1) {
+          enviado = true;
+          s.write(rconPacote(2, 2, cmd));
+        } else if (p.tipo === 0 && p.id === 2) return fim(null, p.corpo.trim());
       }
     });
   });
@@ -153,6 +183,27 @@ export function createServer(cfg, deps = {}) {
     try {
       if (req.url === '/saude') return send(200, { ok: true });
       if (!tokenOk(req.headers.authorization)) return send(401, { erro: 'token' });
+      if (req.method === 'POST' && (req.url === '/rcon' || req.url === '/reiniciar')) {
+        let raw = '';
+        for await (const ch of req) if ((raw += ch).length > 4096) throw new HttpError(413, 'corpo grande demais');
+        let comando = 'quit';
+        if (req.url === '/rcon') {
+          try {
+            comando = JSON.parse(raw || '{}').comando;
+          } catch {
+            throw new HttpError(400, 'corpo não é JSON');
+          }
+          if (!comandoPermitido(comando)) throw new HttpError(400, 'comando fora da lista');
+        }
+        let saida;
+        try {
+          saida = await executar(comando);
+        } catch (e) {
+          throw new HttpError(503, e.message); // servidor ainda subindo (RCON fechado)
+        }
+        console.log(JSON.stringify({ evento: req.url.slice(1), comando }));
+        return send(200, req.url === '/rcon' ? { saida: saida.slice(0, 8000) } : { reiniciando: true });
+      }
       const m = /^\/config\/([a-z0-9-]+)$/.exec(req.url ?? '');
       const p = m && Object.hasOwn(PLUGINS, m[1]) ? PLUGINS[m[1]] : null;
       if (!p) return send(404, { erro: 'plugin fora da lista' });
