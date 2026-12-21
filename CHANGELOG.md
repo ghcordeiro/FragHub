@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `docs/desenho-instalador-windows.md`: design proposal for a Windows installer (not implemented).
 
 ### Fixed
+- Admin > Players no longer shows the ban button on the admin's own row (the API already refused it).
 - `POST /api/admin/servers/:id/rcon` was shadowed by `/servers/:id/:action` and always answered 400.
 - Portal crashed after login (`user.name` undefined in the nav bar): the API now also returns
   `name` and `steamId` in the user object.
