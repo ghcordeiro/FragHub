@@ -33,7 +33,7 @@ FragHub/
 │   │   └── planning/         # Planos e resumos por fase (histórico)
 │   ├── DEPLOYMENT.md
 │   └── STRUCTURE.md          # Este arquivo
-├── .github/                  # CI, release, dependabot, templates
+├── .github/                  # CI, release, templates
 ├── AGENTS.md                 # Guia para agentes de código
 ├── CLAUDE.md                 # Aponta para AGENTS.md
 ├── config.example.env        # Exemplo de config não interativa do instalador

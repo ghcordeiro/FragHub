@@ -127,7 +127,7 @@ Ranking uses FragHub's own 10-level scale on top of a team Elo with a per-player
 ## Roadmap
 
 - [x] Installer, database baseline, API, portal, queue, admin panel (built in early 2026)
-- [x] CI green, Dependabot (#20)
+- [x] CI green (#20)
 - [x] Game night with Docker (#31)
 - [x] Installer installs a working game server: GSLT, passwords, MatchZy webhook, pinned plugins (#32)
 - [x] Production dependency CVEs fixed, SysAdmin panel locked down (#33)

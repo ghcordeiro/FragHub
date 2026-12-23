@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Sign in with Steam (`/api/auth/steam/login`), creating the account on first login.
 - `docs/desenho-instalador-windows.md`: design proposal for a Windows installer (not implemented).
 
+### Removed
+- Dependabot (`.github/dependabot.yml`): dependencies are updated by hand.
+
 ### Fixed
 - `POST /api/admin/servers/:id/rcon` was shadowed by `/servers/:id/:action` and always answered 400.
 - Portal crashed after login (`user.name` undefined in the nav bar): the API now also returns
