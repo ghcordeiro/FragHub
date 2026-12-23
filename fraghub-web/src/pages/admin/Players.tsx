@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { plural } from '@/components/stats'
+import { useSession } from '@/hooks/useSession'
 import { adminService } from '@/services/adminService'
 import { AdminHeader } from './AdminHeader'
 import './Admin.css'
@@ -20,6 +21,7 @@ interface PaginationInfo {
 }
 
 export function AdminPlayers() {
+  const { user } = useSession()
   const [players, setPlayers] = useState<Player[]>([])
   const [pagination, setPagination] = useState<PaginationInfo | null>(null)
   const [search, setSearch] = useState('')
@@ -151,7 +153,7 @@ export function AdminPlayers() {
                       <button onClick={() => handleUnban(player.id)} className="btn btn-sm btn-secondary">
                         Desbanir
                       </button>
-                    ) : (
+                    ) : String(player.id) !== String(user?.id) && (
                       <button
                         onClick={() => { setSelectedPlayer(player); setShowBanModal(true) }}
                         className="btn btn-sm btn-danger"
