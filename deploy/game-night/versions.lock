@@ -10,7 +10,7 @@
 # Para atualizar: troque versão, URL e sha256 juntos (sha256: shasum -a 256 <arquivo>).
 #
 # nome           versão       grupo  sha256                                                            url
-metamod          2.0.0.1494   base   5f9bd83abd8a3188e048c1c6ff6c4e8fee50ec2e982f6dd277262c3e8c5b7881  https://github.com/alliedmodders/metamod-source/releases/download/2.0.0.1494/mmsource-2.0.0-git1494-linux.tar.gz
+metamod          2.0.0.1496   base   5a0b43608c142ea6ca48a7b35d58608f59858a2b3e025be20ef9942caaf18793  https://github.com/alliedmodders/metamod-source/releases/download/2.0.0.1496/mmsource-2.0.0-git1496-linux.tar.gz
 counterstrikesharp 1.0.381    base   3de07c58ebc152dc4121e45c6cd58622566df2146ae6ccf134f6b44aa339782a  https://github.com/roflmuffin/CounterStrikeSharp/releases/download/v1.0.381/counterstrikesharp-with-runtime-linux-1.0.381.zip
 matchzy          0.9.3        base   f5b7d59097f87e5136f37cbf22fb0aff9c6f72067b2ceef532cbd972cd5c60a3  https://github.com/shobhit-pathak/MatchZy/releases/download/0.9.3/MatchZy-0.9.3.zip
 anybaselib       0.9.4        base   ab3190f43d7afc95d609bbb755279552fba0283ce0a2681c371601a4bd7867ff  https://github.com/NickFox007/AnyBaseLibCS2/releases/download/0.9.4/AnyBaseLib.zip
